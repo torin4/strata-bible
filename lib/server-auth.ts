@@ -96,7 +96,7 @@ export async function isReadingEntitled(
 // the Stripe extension syncs into Firestore. Read under the caller's own token (own-read only
 // by the rules), so it cannot be forged. The timing-independent backstop to the token claim.
 async function hasActiveSubscription(
-  idToken: string,
+  bearer: string,
   uid: string,
 ): Promise<boolean> {
   if (!FIREBASE_PROJECT_ID) return false;
@@ -104,7 +104,7 @@ async function hasActiveSubscription(
     const res = await fetch(
       `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/customers/${uid}/subscriptions`,
       {
-        headers: { Authorization: `Bearer ${idToken}` },
+        headers: { Authorization: `Bearer ${bearer}` },
         signal: AbortSignal.timeout(5000),
       },
     );
@@ -131,24 +131,31 @@ interface FsValue {
   mapValue?: { fields?: Record<string, FsValue> };
 }
 
-// True if the user has a succeeded one-time payment whose price maps to this book. Reads
-// customers/{uid}/payments via Firestore REST with the caller's own ID token; the security
-// rules (own-read only) are what make this safe without a service account.
+// True if the user has a succeeded one-time payment whose price maps to this book.
 async function ownsBook(
   idToken: string,
   uid: string,
   bookId: string,
 ): Promise<boolean> {
-  if (!FIREBASE_PROJECT_ID) return false;
+  return (await ownedBooks(idToken, uid)).has(bookId);
+}
+
+// Every book the user owns outright, from their succeeded one-time payments. Reads
+// customers/{uid}/payments via Firestore REST with a bearer token: the caller's own ID token
+// (the security rules, own-read only, are what make that safe without a service account),
+// or the daily-note scheduler's service-account token.
+async function ownedBooks(bearer: string, uid: string): Promise<Set<string>> {
+  const owned = new Set<string>();
+  if (!FIREBASE_PROJECT_ID) return owned;
   try {
     const res = await fetch(
       `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/customers/${uid}/payments`,
       {
-        headers: { Authorization: `Bearer ${idToken}` },
+        headers: { Authorization: `Bearer ${bearer}` },
         signal: AbortSignal.timeout(5000),
       },
     );
-    if (!res.ok) return false;
+    if (!res.ok) return owned;
     const data = (await res.json()) as {
       documents?: Array<{ fields?: Record<string, FsValue> }>;
     };
@@ -163,11 +170,29 @@ async function ownsBook(
           entry.referenceValue?.split("/").pop() ??
           mapPrice?.stringValue ??
           mapPrice?.referenceValue?.split("/").pop();
-        if (priceId && bookForPriceId(priceId) === bookId) return true;
+        const bookId = priceId ? bookForPriceId(priceId) : null;
+        if (bookId) owned.add(bookId);
       }
     }
-    return false;
+    return owned;
   } catch {
-    return false;
+    return owned;
   }
+}
+
+// What a reader may open, for work that runs with no live caller (the daily-note scheduler
+// choosing a passage the reader can actually read when they tap). `bearer` is a token that
+// can read the reader's synced Stripe docs; `email` is the one verified when they subscribed.
+export async function readerEntitlements(
+  bearer: string,
+  uid: string,
+  email?: string,
+): Promise<(reading: Reading) => boolean> {
+  if (!billingOn() || isComped(email)) return () => true;
+  const [plus, books] = await Promise.all([
+    hasActiveSubscription(bearer, uid),
+    ownedBooks(bearer, uid),
+  ]);
+  return (reading) =>
+    plus || isFreeReading(reading) || books.has(reading.bookId);
 }

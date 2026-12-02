@@ -1,6 +1,7 @@
 "use client";
 
 import { useAuth } from "@/components/auth/AuthProvider";
+import { DailyNoteSettings } from "@/components/daily/DailyNoteSettings";
 import { useSubscription } from "@/components/auth/SubscriptionProvider";
 import { BackLink } from "@/components/nav/BackLink";
 import { PageTransition } from "@/components/nav/PageTransition";
@@ -81,6 +82,8 @@ export default function SettingsPage() {
         <PlusSection />
 
         <OwnedBooks />
+
+        <DailyNoteSettings />
 
         <section className="mt-5 rounded-[14px] border border-line bg-deep px-6 py-6">
           <h2 className="mb-3 font-ui text-[10px] font-semibold uppercase tracking-[.2em] text-gold">

@@ -1,5 +1,6 @@
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { SubscriptionProvider } from "@/components/auth/SubscriptionProvider";
+import { DailyCheckIn } from "@/components/daily/DailyCheckIn";
 import { PlusWelcome } from "@/components/billing/PlusWelcome";
 import { MenuDrawer } from "@/components/nav/MenuDrawer";
 import { ServiceWorker } from "@/components/pwa/ServiceWorker";
@@ -79,6 +80,7 @@ export default function RootLayout({
                     <MenuDrawer />
                     <PlusWelcome />
                     <ServiceWorker />
+                    <DailyCheckIn />
                     {children}
                   </AppTextScale>
                 </ResumeProvider>

@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 // The one place the companion's model is named (companion-spec.md: a Sonnet-class model
 // for grounded-middle drafting, chosen for volume and cost).
-const COMPANION_MODEL = "claude-sonnet-4-6";
+export const COMPANION_MODEL = "claude-sonnet-4-6";
 
 // The rules the model writes under, from companion-spec.md: STRATA's four-layer model,
 // its voice, its honesty constraints, the translation rule, and lens discipline.

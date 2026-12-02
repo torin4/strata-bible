@@ -39,7 +39,20 @@ export default function PrivacyPage() {
         When you ask the companion to draw out a reading, the scripture and the
         short history note for that passage are sent to our AI provider to
         generate the commentary. Your journal entries, notes, and other personal
-        writing are not sent to the AI provider.
+        writing are not sent to the AI provider for this.
+      </p>
+
+      <LegalH2>The daily note</LegalH2>
+      <p>
+        If you turn on the daily note, we store your chosen time, your time
+        zone, and a push address for each device you turn it on for. Each day
+        you may answer how you are; that check-in is stored privately under
+        your account. To choose and write your next note, we send our AI
+        provider your latest check-in, the passages you have been reading, and
+        short excerpts of your recent journal responses and verse notes. They
+        are used only to write your own note. The notification itself never
+        names what you are going through or quotes what you wrote. You can turn
+        the note off, and delete all of your check-ins, in Settings.
       </p>
 
       <LegalH2>Service providers</LegalH2>
@@ -60,8 +73,8 @@ export default function PrivacyPage() {
 
       <LegalH2>Your choices</LegalH2>
       <p>
-        You can view and delete your journal entries, highlights, and notes from
-        within the app at any time. To delete your account and the data
+        You can view and delete your journal entries, highlights, notes, and
+        daily check-ins from within the app at any time. To delete your account and the data
         associated with it, contact us and we will remove it. You can cancel a
         subscription at any time from Settings.
       </p>

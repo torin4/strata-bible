@@ -1,0 +1,373 @@
+"use client";
+
+import { useAuth } from "@/components/auth/AuthProvider";
+import { CrisisSupport } from "@/components/daily/CrisisSupport";
+import { suggestsRisk } from "@/lib/care";
+import {
+  CHECKIN_NOTE_MAX,
+  type DailyNote,
+  MOODS,
+  type MoodKey,
+  localDate,
+} from "@/lib/daily";
+import {
+  type Checkin,
+  type DailyState,
+  currentPushEndpoint,
+  deviceTimeZone,
+  saveCheckin,
+  setDailyState,
+  subscribeCheckin,
+  subscribeDailyState,
+  subscribeNote,
+} from "@/lib/daily-client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+// Anywhere else (the menu, a note's page) can ask for the check-in with this event.
+export const OPEN_CHECKIN_EVENT = "strata:checkin";
+
+export function openCheckin(): void {
+  window.dispatchEvent(new Event(OPEN_CHECKIN_EVENT));
+}
+
+// Pages where the check-in may open on its own, or wait as a small reminder. Never on sign
+// in, settings, legal pages, or pricing, where it would be in the way.
+function isEligiblePath(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    pathname === "/find" ||
+    pathname === "/journal" ||
+    pathname === "/highlights" ||
+    pathname.startsWith("/book/") ||
+    pathname.startsWith("/read/")
+  );
+}
+
+// "How are you right now?" On the first open of each day a signed-in reader is asked, once,
+// with a tap on a chip and an optional sentence. Skipping is fine: the question then waits as
+// a small reminder until they answer or the day ends. The answer is the seed for tomorrow's
+// note. It is stored privately under their account and they can delete it in Settings.
+export function DailyCheckIn() {
+  const { user, configured } = useAuth();
+  const pathname = usePathname();
+  const uid = user?.uid ?? null;
+  const [today, setToday] = useState<string | null>(null);
+  const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
+  const [state, setState] = useState<DailyState | null | undefined>(undefined);
+  const [note, setNote] = useState<DailyNote | null>(null);
+  const [open, setOpen] = useState(false);
+  const autoShown = useRef(false);
+
+  // The reader's own calendar day, computed in the browser so it matches their clock.
+  useEffect(() => {
+    setToday(localDate(deviceTimeZone()));
+  }, []);
+
+  useEffect(() => {
+    if (!uid || !today) return;
+    setCheckin(undefined);
+    setState(undefined);
+    const offCheckin = subscribeCheckin(uid, today, setCheckin);
+    const offState = subscribeDailyState(uid, setState);
+    const offNote = subscribeNote(uid, today, setNote);
+    return () => {
+      offCheckin();
+      offState();
+      offNote();
+    };
+  }, [uid, today]);
+
+  // Note the day's first open, which tells tomorrow's writer the reader was here.
+  useEffect(() => {
+    if (!uid || !today || !state) return;
+    if (state.lastOpenDate !== today) {
+      setDailyState(uid, { lastOpenDate: today }).catch(() => {});
+    }
+  }, [uid, today, state]);
+
+  // Open on its own once per day: not answered, not skipped, on an ordinary page, and not
+  // when a note's tap has just brought them to its question.
+  useEffect(() => {
+    if (autoShown.current || !uid || !today) return;
+    if (checkin !== null || !state) return;
+    if (state.skippedOn === today || !isEligiblePath(pathname)) return;
+    if (new URLSearchParams(window.location.search).has("daily")) return;
+    autoShown.current = true;
+    setOpen(true);
+  }, [uid, today, checkin, state, pathname]);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_CHECKIN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_CHECKIN_EVENT, onOpen);
+  }, []);
+
+  const skip = useCallback(() => {
+    setOpen(false);
+    if (uid && today && !checkin) {
+      setDailyState(uid, { skippedOn: today }).catch(() => {});
+    }
+  }, [uid, today, checkin]);
+
+  if (!configured || !uid || !today) return null;
+
+  const waiting =
+    checkin === null &&
+    state?.skippedOn === today &&
+    isEligiblePath(pathname) &&
+    !open;
+
+  return (
+    <>
+      {waiting ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="fixed bottom-4 right-4 z-20 rounded-full border border-gold/40 bg-deep/90 px-4 py-2 font-ui text-[10.5px] uppercase tracking-[.14em] text-gold-bright backdrop-blur transition-colors hover:border-gold/70"
+        >
+          How are you today?
+        </button>
+      ) : null}
+      {open ? (
+        <CheckInSheet
+          uid={uid}
+          today={today}
+          existing={checkin ?? null}
+          previous={note?.openedAt ? note.ref : null}
+          onClose={() => setOpen(false)}
+          onSkip={skip}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function CheckInSheet({
+  uid,
+  today,
+  existing,
+  previous,
+  onClose,
+  onSkip,
+}: {
+  uid: string;
+  today: string;
+  existing: Checkin | null;
+  previous: string | null;
+  onClose: () => void;
+  onSkip: () => void;
+}) {
+  // One tap on a chip saves the answer. The sentence is a second, optional step.
+  const [mood, setMood] = useState<MoodKey | null>(existing?.mood ?? null);
+  const [text, setText] = useState(existing?.note ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [stage, setStage] = useState<"ask" | "picked" | "care">("ask");
+  const [pushOn, setPushOn] = useState<boolean | null>(null);
+  const firstRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    firstRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") (stage === "ask" ? onSkip : onClose)();
+    };
+    document.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [stage, onClose, onSkip]);
+
+  useEffect(() => {
+    currentPushEndpoint()
+      .then((endpoint) => setPushOn(Boolean(endpoint)))
+      .catch(() => setPushOn(false));
+  }, []);
+
+  const pick = async (key: MoodKey) => {
+    setMood(key);
+    setBusy(true);
+    setError(null);
+    try {
+      await saveCheckin(uid, today, key, text);
+      setStage("picked");
+    } catch {
+      setError("Could not save. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addSentence = async () => {
+    if (!mood) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await saveCheckin(uid, today, mood, text);
+      if (suggestsRisk(text)) setStage("care");
+      else onClose();
+    } catch {
+      setError("Could not save. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-shell/80 backdrop-blur-sm sm:items-center">
+      <dialog
+        open
+        aria-modal="true"
+        aria-labelledby="checkin-title"
+        className="static m-0 max-h-[92vh] w-full max-w-[34rem] overflow-y-auto rounded-t-[20px] border border-line bg-deep px-6 py-7 text-parchment sm:rounded-[20px]"
+      >
+        {stage === "care" ? (
+          <>
+            <CrisisSupport />
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-[10px] border border-line px-5 py-2.5 font-ui text-[11px] uppercase tracking-[.14em] text-mist transition-colors hover:text-parchment"
+              >
+                Close
+              </button>
+            </div>
+          </>
+        ) : stage === "picked" ? (
+          <>
+            <h2
+              id="checkin-title"
+              className="font-scripture text-[22px] leading-[1.3] text-parchment"
+            >
+              Thank you.
+            </h2>
+            <p className="mt-2 font-body text-[15px] leading-[1.65] text-mist">
+              Tomorrow's note will start from here, and from what you read
+              today.
+            </p>
+            <label className="mt-5 block">
+              <span className="mb-2 block font-ui text-[10px] uppercase tracking-[.14em] text-mist-2">
+                Want to add a sentence? (optional, only you see it)
+              </span>
+              <textarea
+                rows={2}
+                maxLength={CHECKIN_NOTE_MAX}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="A sentence is enough."
+                className="w-full resize-none rounded-[10px] border border-line bg-parchment/[0.03] px-4 py-3 font-body text-[15px] leading-[1.6] text-parchment placeholder:text-mist-2 focus:border-gold/40 focus:outline-none"
+              />
+            </label>
+            {pushOn === false ? (
+              <p className="mt-3 font-body text-[13.5px] leading-[1.6] text-mist-2">
+                <Link
+                  href="/settings#daily"
+                  onClick={onClose}
+                  className="text-lapis transition-colors hover:text-parchment"
+                >
+                  Get tomorrow's note on your phone
+                </Link>
+                .
+              </p>
+            ) : null}
+            {error ? (
+              <p
+                role="alert"
+                className="mt-2 font-body text-[12.5px] italic text-psyche"
+              >
+                {error}
+              </p>
+            ) : null}
+            <div className="mt-5 flex items-center justify-end gap-3">
+              {text.trim() !== (existing?.note ?? "").trim() && text.trim() ? (
+                <button
+                  type="button"
+                  onClick={addSentence}
+                  disabled={busy}
+                  className="rounded-[10px] bg-gold px-5 py-2.5 font-ui text-[11px] uppercase tracking-[.14em] text-deep transition-colors hover:bg-gold-bright disabled:opacity-40"
+                >
+                  {busy ? "Saving" : "Save"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-[10px] bg-gold px-5 py-2.5 font-ui text-[11px] uppercase tracking-[.14em] text-deep transition-colors hover:bg-gold-bright"
+                >
+                  Done
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            {previous ? (
+              <div className="mb-2 font-ui text-[9.5px] font-semibold uppercase tracking-[.18em] text-gold">
+                After {previous}
+              </div>
+            ) : null}
+            <h2
+              id="checkin-title"
+              className="font-scripture text-[24px] leading-[1.25] text-parchment"
+            >
+              How are you right now?
+            </h2>
+            <p className="mt-1 font-body text-[13.5px] italic leading-[1.6] text-mist-2">
+              Tomorrow's note will begin here. Only you see this.
+            </p>
+            <fieldset
+              aria-label="How you are"
+              disabled={busy}
+              className="m-0 mt-5 grid min-w-0 grid-cols-2 gap-2 border-0 p-0 sm:grid-cols-3"
+            >
+              {MOODS.map((m, i) => {
+                const active = mood === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    ref={i === 0 ? firstRef : undefined}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => pick(m.key)}
+                    className={`min-w-0 rounded-[10px] border px-3 py-2.5 text-left font-ui text-[12px] tracking-[.02em] transition-colors disabled:opacity-50 ${
+                      active
+                        ? "border-gold/60 bg-gold-soft text-gold-bright"
+                        : "border-line text-parchment-2 hover:border-gold/40"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </fieldset>
+            {error ? (
+              <p
+                role="alert"
+                className="mt-2 font-body text-[12.5px] italic text-psyche"
+              >
+                {error}
+              </p>
+            ) : null}
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={onSkip}
+                className="px-3 py-2.5 font-ui text-[11px] uppercase tracking-[.14em] text-mist transition-colors hover:text-parchment"
+              >
+                Not now
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
+    </div>
+  );
+}

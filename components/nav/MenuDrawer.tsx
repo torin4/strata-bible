@@ -1,6 +1,7 @@
 "use client";
 
 import { useAuth } from "@/components/auth/AuthProvider";
+import { openCheckin } from "@/components/daily/DailyCheckIn";
 import { useResume } from "@/components/reader/ResumeProvider";
 import { findReadingAnywhere } from "@/lib/content";
 import Link from "next/link";
@@ -190,6 +191,23 @@ export function MenuDrawer() {
             icon="highlights"
             onNavigate={close}
           />
+          {user ? (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                openCheckin();
+              }}
+              className="group -mx-2 flex items-center gap-3 rounded-[10px] px-2 py-2.5 text-left transition-colors hover:bg-parchment/[0.03]"
+            >
+              <span className="shrink-0 text-mist-2 transition-colors group-hover:text-gold">
+                <NavIcon name="checkin" />
+              </span>
+              <span className="font-display text-[16px] tracking-[.04em] text-parchment-2 group-hover:text-parchment">
+                How are you today?
+              </span>
+            </button>
+          ) : null}
 
           <div className="my-3 border-t border-line" />
 
@@ -279,7 +297,8 @@ type IconName =
   | "highlights"
   | "plus"
   | "about"
-  | "settings";
+  | "settings"
+  | "checkin";
 
 // Small line icons in the menu's stroke style (round caps, currentColor).
 function NavIcon({ name }: { name: IconName }) {
@@ -342,6 +361,12 @@ function NavIcon({ name }: { name: IconName }) {
         <svg {...props}>
           <circle cx="8" cy="5.5" r="2.4" />
           <path d="M3.6 13c.4-2.4 2.3-3.7 4.4-3.7s4 1.3 4.4 3.7" />
+        </svg>
+      );
+    case "checkin":
+      return (
+        <svg {...props}>
+          <path d="M8 13.2S2.75 10.1 2.75 6.4A2.65 2.65 0 0 1 8 5.3a2.65 2.65 0 0 1 5.25 1.1c0 3.7-5.25 6.8-5.25 6.8z" />
         </svg>
       );
   }
