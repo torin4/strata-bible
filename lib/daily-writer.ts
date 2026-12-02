@@ -1,14 +1,6 @@
 import { suggestsRisk } from "@/lib/care";
 import { COMPANION_MODEL } from "@/lib/companion-server";
 import {
-  type Candidate,
-  candidateExists,
-  mergeCandidates,
-  readingCandidates,
-  startCandidates,
-  themedCandidates,
-} from "@/lib/daily-candidates";
-import {
   type Mood,
   NOTE_LINE_MAX,
   NOTE_QUESTION_MAX,
@@ -16,6 +8,14 @@ import {
   isLockScreenSafe,
   tidyLine,
 } from "@/lib/daily";
+import {
+  type Candidate,
+  candidateExists,
+  mergeCandidates,
+  readingCandidates,
+  startCandidates,
+  themedCandidates,
+} from "@/lib/daily-candidates";
 import type { Reading } from "@/lib/types";
 import Anthropic from "@anthropic-ai/sdk";
 
@@ -95,12 +95,15 @@ export function candidatesFor(
             }),
             reading(),
           ]
-        : [reading(), themedCandidates(["starting-over", "deliverance"], {
-            canRead,
-            recentReadingIds: recent,
-            seed,
-            max: 4,
-          })];
+        : [
+            reading(),
+            themedCandidates(["starting-over", "deliverance"], {
+              canRead,
+              recentReadingIds: recent,
+              seed,
+              max: 4,
+            }),
+          ];
       break;
     }
     case "return":
@@ -243,8 +246,7 @@ export async function writeNote(
   ].filter(Boolean);
   const sensitive = sensitiveWordsFor(signals.checkin?.mood);
 
-  const rawLine =
-    typeof answer?.line === "string" ? tidyLine(answer.line) : "";
+  const rawLine = typeof answer?.line === "string" ? tidyLine(answer.line) : "";
   const line =
     rawLine &&
     rawLine.length <= NOTE_LINE_MAX &&

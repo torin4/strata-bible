@@ -1,12 +1,12 @@
-import { auth, db } from "@/lib/firebase";
 import {
   CHECKIN_NOTE_MAX,
-  type DailyNote,
   DEFAULT_SEND_AT,
+  type DailyNote,
   type MoodKey,
   type NoteSource,
   type NoteStatus,
 } from "@/lib/daily";
+import { auth, db } from "@/lib/firebase";
 import {
   type Unsubscribe,
   collection,
@@ -150,7 +150,9 @@ export function subscribeNote(
   return onSnapshot(
     doc(db, "users", uid, "daily", date),
     (snap) => {
-      const d = snap.exists() ? snap.data({ serverTimestamps: "estimate" }) : null;
+      const d = snap.exists()
+        ? snap.data({ serverTimestamps: "estimate" })
+        : null;
       if (!d || typeof d.readingId !== "string") {
         onChange(null);
         return;
@@ -238,7 +240,9 @@ async function registration(): Promise<ServiceWorkerRegistration> {
   const existing = await navigator.serviceWorker.getRegistration();
   if (existing) return existing;
   if (process.env.NODE_ENV !== "production") {
-    throw new Error("Notifications need the production build's service worker.");
+    throw new Error(
+      "Notifications need the production build's service worker.",
+    );
   }
   return navigator.serviceWorker.register("/sw.js");
 }
@@ -301,7 +305,10 @@ export async function getDailySettings(): Promise<DailySettings> {
 
 export type EnableResult =
   | { ok: true; settings: DailySettings }
-  | { ok: false; reason: "unsupported" | "install-first" | "denied" | "failed" };
+  | {
+      ok: false;
+      reason: "unsupported" | "install-first" | "denied" | "failed";
+    };
 
 // Ask for permission, subscribe this browser, and register it with the server. Must run
 // from a tap: browsers only show the permission prompt in response to a user gesture.

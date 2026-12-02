@@ -1,6 +1,6 @@
+import { timingSafeEqual } from "node:crypto";
 import { DailyUnconfigured, runDaily } from "@/lib/daily-run";
 import { FirestoreAdminUnconfigured } from "@/lib/firestore-admin";
-import { timingSafeEqual } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";

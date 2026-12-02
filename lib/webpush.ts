@@ -69,7 +69,8 @@ export function encryptPayload(
   }
 
   const ecdh = createECDH("prime256v1");
-  if (overrides.senderPrivateKey) ecdh.setPrivateKey(overrides.senderPrivateKey);
+  if (overrides.senderPrivateKey)
+    ecdh.setPrivateKey(overrides.senderPrivateKey);
   else ecdh.generateKeys();
   const asPublic = ecdh.getPublicKey();
   const ecdhSecret = ecdh.computeSecret(uaPublic);

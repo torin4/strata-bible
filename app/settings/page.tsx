@@ -1,8 +1,8 @@
 "use client";
 
 import { useAuth } from "@/components/auth/AuthProvider";
-import { DailyNoteSettings } from "@/components/daily/DailyNoteSettings";
 import { useSubscription } from "@/components/auth/SubscriptionProvider";
+import { DailyNoteSettings } from "@/components/daily/DailyNoteSettings";
 import { BackLink } from "@/components/nav/BackLink";
 import { PageTransition } from "@/components/nav/PageTransition";
 import { useSettings } from "@/components/settings/SettingsProvider";

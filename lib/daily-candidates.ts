@@ -139,7 +139,7 @@ export function readingCandidates(
 ): Candidate[] {
   const list: Omit<Candidate, "key">[] = [];
   const found = lastRead ? findReadingAnywhere(lastRead.readingId) : undefined;
-  if (found && found.book.published) {
+  if (found?.book.published) {
     const { book, reading } = found;
     if (options.canRead(reading)) {
       const from = Math.min(

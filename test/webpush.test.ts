@@ -1,3 +1,4 @@
+import { generateKeyPairSync, verify } from "node:crypto";
 import {
   b64urlDecode,
   b64urlEncode,
@@ -5,7 +6,6 @@ import {
   isAllowedPushEndpoint,
   vapidAuthorization,
 } from "@/lib/webpush";
-import { generateKeyPairSync, verify } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 describe("web push encryption", () => {
@@ -78,7 +78,9 @@ describe("push endpoints", () => {
     );
     expect(isAllowedPushEndpoint("https://web.push.apple.com/QK8x")).toBe(true);
     expect(
-      isAllowedPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/x"),
+      isAllowedPushEndpoint(
+        "https://updates.push.services.mozilla.com/wpush/v2/x",
+      ),
     ).toBe(true);
     expect(isAllowedPushEndpoint("https://evil.example.com/push")).toBe(false);
     expect(isAllowedPushEndpoint("http://fcm.googleapis.com/fcm/send/x")).toBe(

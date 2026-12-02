@@ -35,43 +35,110 @@ export const MOODS: Mood[] = [
     key: "anxious",
     label: "Anxious",
     themes: ["fear", "control", "fear-of-loss"],
-    lockWords: ["anxious", "anxiety", "worried", "worry", "afraid", "fear", "scared", "panic", "stress", "stressed", "nervous"],
+    lockWords: [
+      "anxious",
+      "anxiety",
+      "worried",
+      "worry",
+      "afraid",
+      "fear",
+      "scared",
+      "panic",
+      "stress",
+      "stressed",
+      "nervous",
+    ],
   },
   {
     key: "grieving",
     label: "Grieving",
     themes: ["grief", "fear-of-loss"],
-    lockWords: ["grief", "grieving", "grieve", "mourning", "mourn", "loss", "lost", "death", "died", "bereaved", "gone"],
+    lockWords: [
+      "grief",
+      "grieving",
+      "grieve",
+      "mourning",
+      "mourn",
+      "loss",
+      "lost",
+      "death",
+      "died",
+      "bereaved",
+      "gone",
+    ],
   },
   {
     key: "tired",
     label: "Tired",
     themes: ["waiting", "powerlessness", "limits"],
-    lockWords: ["tired", "exhausted", "exhaustion", "burnout", "worn", "drained", "depleted"],
+    lockWords: [
+      "tired",
+      "exhausted",
+      "exhaustion",
+      "burnout",
+      "worn",
+      "drained",
+      "depleted",
+    ],
   },
   {
     key: "deciding",
     label: "Facing a decision",
     themes: ["calling", "doubt", "control"],
-    lockWords: ["decision", "decide", "deciding", "choice", "choose", "choosing", "torn"],
+    lockWords: [
+      "decision",
+      "decide",
+      "deciding",
+      "choice",
+      "choose",
+      "choosing",
+      "torn",
+    ],
   },
   {
     key: "struggling-with-someone",
     label: "Struggling with someone",
     themes: ["anger", "injustice", "the-outsider"],
-    lockWords: ["struggling", "conflict", "fight", "fighting", "argument", "angry", "anger", "resent", "resentment", "betrayed", "someone"],
+    lockWords: [
+      "struggling",
+      "conflict",
+      "fight",
+      "fighting",
+      "argument",
+      "angry",
+      "anger",
+      "resent",
+      "resentment",
+      "betrayed",
+      "someone",
+    ],
   },
   {
     key: "lonely",
     label: "Lonely",
     themes: ["loneliness", "overlooked"],
-    lockWords: ["lonely", "loneliness", "alone", "isolated", "unseen", "forgotten"],
+    lockWords: [
+      "lonely",
+      "loneliness",
+      "alone",
+      "isolated",
+      "unseen",
+      "forgotten",
+    ],
   },
   {
     key: "god-feels-far",
     label: "God feels far",
     themes: ["god-feels-absent", "doubt"],
-    lockWords: ["far", "distant", "absent", "abandoned", "forsaken", "silent", "silence"],
+    lockWords: [
+      "far",
+      "distant",
+      "absent",
+      "abandoned",
+      "forsaken",
+      "silent",
+      "silence",
+    ],
   },
   {
     key: "grateful",
@@ -183,7 +250,12 @@ export function buildAtMinutes(sendAt: number): number {
 //   return:  they have been away a few days; a lighter note, a way back in
 export type NoteSource = "checkin" | "reading" | "start" | "return";
 
-export type NoteStatus = "scheduled" | "sending" | "sent" | "failed" | "skipped";
+export type NoteStatus =
+  | "scheduled"
+  | "sending"
+  | "sent"
+  | "failed"
+  | "skipped";
 
 export interface DailyNote {
   date: string;

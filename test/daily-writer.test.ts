@@ -109,13 +109,19 @@ describe("candidates", () => {
 });
 
 describe("writing the note", () => {
-  const stub =
-    (answer: { choice?: string; line?: string; question?: string }) =>
-    (async () => answer) as ComposeModel;
+  const stub = (answer: {
+    choice?: string;
+    line?: string;
+    question?: string;
+  }) => (async () => answer) as ComposeModel;
 
   it("uses the model's passage, line, and question when they pass the checks", async () => {
     const note = await writeNote(
-      { ...base, lastRead: { readingId: "gen-15", scene: 0 }, hasHistory: true },
+      {
+        ...base,
+        lastRead: { readingId: "gen-15", scene: 0 },
+        hasHistory: true,
+      },
       all,
       stub({
         choice: "c1",
@@ -134,7 +140,11 @@ describe("writing the note", () => {
 
   it("never trusts a passage the model made up", async () => {
     const note = await writeNote(
-      { ...base, lastRead: { readingId: "gen-15", scene: 0 }, hasHistory: true },
+      {
+        ...base,
+        lastRead: { readingId: "gen-15", scene: 0 },
+        hasHistory: true,
+      },
       all,
       stub({ choice: "John 3:16", line: "A line.", question: "A question?" }),
       "seed",

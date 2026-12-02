@@ -15,7 +15,10 @@ import {
 } from "@/lib/daily-client";
 import { useEffect, useState } from "react";
 
-const REASON: Record<"unsupported" | "install-first" | "denied" | "failed", string> = {
+const REASON: Record<
+  "unsupported" | "install-first" | "denied" | "failed",
+  string
+> = {
   "install-first":
     "On iPhone, add STRATA to your Home Screen first: tap Share, then Add to Home Screen. Open STRATA from there and turn this on.",
   unsupported: "This browser cannot show notifications from STRATA.",
@@ -215,9 +218,9 @@ export function DailyNoteSettings() {
       )}
 
       {message ? (
-        <p role="status" className="mt-3 font-body text-[13px] italic text-mist">
+        <output className="mt-3 block font-body text-[13px] italic text-mist">
           {message}
-        </p>
+        </output>
       ) : null}
     </section>
   );

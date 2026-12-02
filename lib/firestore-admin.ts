@@ -158,7 +158,8 @@ export function fromFields(fields: Record<string, FsValue>): {
   [key: string]: Plain;
 } {
   const out: { [key: string]: Plain } = {};
-  for (const [key, value] of Object.entries(fields)) out[key] = fromValue(value);
+  for (const [key, value] of Object.entries(fields))
+    out[key] = fromValue(value);
   return out;
 }
 
@@ -267,21 +268,27 @@ export async function adminLatest(
   const { base, token, root } = await ctx();
   const segments = collectionPath.split("/");
   const collectionId = segments.pop() ?? "";
-  const parent = segments.length ? `${base}/${encodePath(segments.join("/"))}` : base;
+  const parent = segments.length
+    ? `${base}/${encodePath(segments.join("/"))}`
+    : base;
   const res = await call(`${parent}:runQuery`, {
     token,
     method: "POST",
     body: JSON.stringify({
       structuredQuery: {
         from: [{ collectionId }],
-        orderBy: [{ field: { fieldPath: orderField }, direction: "DESCENDING" }],
+        orderBy: [
+          { field: { fieldPath: orderField }, direction: "DESCENDING" },
+        ],
         limit,
       },
     }),
   });
   if (!res.ok) throw new Error(`Firestore query ${res.status}`);
   const rows = (await res.json()) as Array<{ document?: RestDoc }>;
-  return rows.flatMap((row) => (row.document ? [toAdminDoc(row.document, root)] : []));
+  return rows.flatMap((row) =>
+    row.document ? [toAdminDoc(row.document, root)] : [],
+  );
 }
 
 export interface WriteOptions {
@@ -314,7 +321,11 @@ export async function adminWrite(
   const query = params.toString();
   const res = await call(
     `${base}/${encodePath(path)}${query ? `?${query}` : ""}`,
-    { token, method: "PATCH", body: JSON.stringify({ fields: toFields(data) }) },
+    {
+      token,
+      method: "PATCH",
+      body: JSON.stringify({ fields: toFields(data) }),
+    },
   );
   if (res.status === 400 || res.status === 404 || res.status === 409) {
     // FAILED_PRECONDITION surfaces as 400, NOT_FOUND on exists=true as 404, and

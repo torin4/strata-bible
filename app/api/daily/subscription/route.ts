@@ -1,8 +1,4 @@
-import {
-  DEFAULT_SEND_AT,
-  isValidTimeZone,
-  parseSendAt,
-} from "@/lib/daily";
+import { DEFAULT_SEND_AT, isValidTimeZone, parseSendAt } from "@/lib/daily";
 import {
   SUBSCRIBERS,
   type StoredSubscription,
@@ -105,7 +101,8 @@ function failure(err: unknown) {
 export async function GET(req: NextRequest) {
   if (!configured()) return NextResponse.json({ configured: false });
   const who = await caller(req);
-  if (!who) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!who)
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   try {
     const doc = await adminGet(`${SUBSCRIBERS}/${who.uid}`);
     return settingsResponse(
@@ -124,7 +121,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ configured: false }, { status: 503 });
   }
   const who = await caller(req);
-  if (!who) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!who)
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const body = await readBody(req);
   const subscription = parseSubscription(body.subscription);
   const sendAt =
@@ -166,7 +164,8 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ configured: false }, { status: 503 });
   }
   const who = await caller(req);
-  if (!who) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!who)
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const body = await readBody(req);
   const update: Record<string, string | boolean | Date> = {
     updatedAt: new Date(),
@@ -210,7 +209,8 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ configured: false }, { status: 503 });
   }
   const who = await caller(req);
-  if (!who) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!who)
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const body = await readBody(req);
   const endpoint = typeof body.endpoint === "string" ? body.endpoint : null;
   try {

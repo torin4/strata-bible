@@ -118,17 +118,25 @@ export async function gatherSignals(
 ): Promise<ReaderSignals> {
   const base = `users/${sub.uid}`;
   const yesterday = addDays(today, -1);
-  const [checkToday, checkYesterday, lastRead, progress, highlights, state, entries, notes] =
-    await Promise.all([
-      adminGet(`${base}/checkins/${today}`),
-      adminGet(`${base}/checkins/${yesterday}`),
-      adminGet(`${base}/state/lastRead`),
-      adminGet(`${base}/state/progress`),
-      adminGet(`${base}/state/highlights`),
-      adminGet(`${base}/state/daily`),
-      adminLatest(`${base}/entries`, "createdAt", 5),
-      adminLatest(`${base}/daily`, "date", 14),
-    ]);
+  const [
+    checkToday,
+    checkYesterday,
+    lastRead,
+    progress,
+    highlights,
+    state,
+    entries,
+    notes,
+  ] = await Promise.all([
+    adminGet(`${base}/checkins/${today}`),
+    adminGet(`${base}/checkins/${yesterday}`),
+    adminGet(`${base}/state/lastRead`),
+    adminGet(`${base}/state/progress`),
+    adminGet(`${base}/state/highlights`),
+    adminGet(`${base}/state/daily`),
+    adminLatest(`${base}/entries`, "createdAt", 5),
+    adminLatest(`${base}/daily`, "date", 14),
+  ]);
 
   const checkDoc = checkToday ?? checkYesterday;
   const checkin = checkDoc

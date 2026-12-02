@@ -101,9 +101,9 @@ describe("the notification", () => {
 
 describe("lock-screen privacy", () => {
   it("rejects a line that names the need", () => {
-    expect(
-      isLockScreenSafe("You are anxious today.", [], ["anxious"]),
-    ).toBe(false);
+    expect(isLockScreenSafe("You are anxious today.", [], ["anxious"])).toBe(
+      false,
+    );
   });
 
   it("rejects a line that echoes what the reader wrote", () => {
