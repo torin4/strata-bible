@@ -220,17 +220,49 @@ function CheckInSheet({
     }
   };
 
+  // The X and a tap outside the sheet do what Not now / Done do. Not on the care screen's
+  // backdrop: a stray tap should not throw away the crisis numbers.
+  const dismiss = stage === "ask" ? onSkip : onClose;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-shell/80 backdrop-blur-sm sm:items-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+      <button
+        type="button"
+        aria-hidden="true"
+        tabIndex={-1}
+        onClick={stage === "care" ? undefined : dismiss}
+        className="absolute inset-0 cursor-default bg-shell/80 backdrop-blur-sm"
+      />
       <dialog
         open
         aria-modal="true"
         aria-labelledby="checkin-title"
-        className="static m-0 max-h-[calc((100dvh-var(--safe-top)-1rem)/var(--app-zoom))] w-full max-w-[34rem] overflow-y-auto overscroll-contain rounded-t-[20px] border border-line bg-deep px-5 pb-[calc(1.5rem+var(--safe-bottom))] pt-6 text-parchment sm:rounded-[20px] sm:px-6 sm:py-7"
+        className="relative m-0 max-h-[calc((100dvh-var(--safe-top)-1rem)/var(--app-zoom))] w-full max-w-[34rem] overflow-y-auto overscroll-contain rounded-t-[20px] border border-line bg-deep px-5 pb-[calc(1.5rem+var(--safe-bottom))] pt-6 text-parchment sm:rounded-[20px] sm:px-6 sm:py-7"
       >
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={dismiss}
+          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full text-mist transition-colors hover:text-gold-bright"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 14 14"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M2 2l10 10M12 2L2 12"
+              stroke="currentColor"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
         {stage === "care" ? (
           <>
-            <CrisisSupport />
+            <CrisisSupport className="mt-6" />
             <div className="mt-5 flex justify-end">
               <button
                 type="button"
@@ -245,7 +277,7 @@ function CheckInSheet({
           <>
             <h2
               id="checkin-title"
-              className="font-scripture text-[22px] leading-[1.3] text-parchment"
+              className="pr-10 font-scripture text-[22px] leading-[1.3] text-parchment"
             >
               Thank you.
             </h2>
@@ -310,13 +342,13 @@ function CheckInSheet({
         ) : (
           <>
             {previous ? (
-              <div className="mb-2 font-ui text-[9.5px] font-semibold uppercase tracking-[.18em] text-gold">
+              <div className="mb-2 pr-10 font-ui text-[9.5px] font-semibold uppercase tracking-[.18em] text-gold">
                 After {previous}
               </div>
             ) : null}
             <h2
               id="checkin-title"
-              className="font-scripture text-[24px] leading-[1.25] text-parchment"
+              className="pr-10 font-scripture text-[24px] leading-[1.25] text-parchment"
             >
               How are you right now?
             </h2>
