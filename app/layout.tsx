@@ -34,6 +34,9 @@ const DESCRIPTION =
 
 export const viewport: Viewport = {
   themeColor: THEME_COLOR,
+  // Lets env(safe-area-inset-*) report the status bar and home indicator, so the installed
+  // app can keep clear of them (see --safe-top in globals.css).
+  viewportFit: "cover",
 };
 
 export const metadata: Metadata = {

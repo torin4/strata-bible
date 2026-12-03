@@ -27,7 +27,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-shell px-5 py-8">
-      <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-[26rem] flex-col">
+      <div className="mx-auto flex min-h-[calc((100dvh-var(--safe-top)-var(--safe-bottom))/var(--app-zoom)-4rem)] max-w-[26rem] flex-col">
         <div className="flex min-h-[16px] justify-end">
           <AuthMenu />
         </div>
@@ -69,7 +69,9 @@ export default function Home() {
               <span className="absolute right-[14px] top-3 font-display text-[10px] uppercase tracking-[.2em] text-gold">
                 Book {ROMAN[i] ?? ""}
               </span>
-              <div className="font-display text-[30px] font-medium leading-none text-gold-bright">
+              {/* Smaller under 360px wide: "Ecclesiastes" at 30px outgrows the card on an
+                  iPhone SE with Display Zoom and the largest text size. */}
+              <div className="font-display text-[24px] font-medium leading-none text-gold-bright min-[360px]:text-[30px]">
                 {book.title}
               </div>
               {book.blurb ? (

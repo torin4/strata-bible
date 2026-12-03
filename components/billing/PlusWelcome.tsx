@@ -92,7 +92,7 @@ export function PlusWelcome() {
         aria-modal="true"
         aria-labelledby="plus-welcome-title"
         onKeyDown={trapTab}
-        className="stagger relative m-0 w-full max-w-[24rem] rounded-[18px] border border-gold/40 bg-deep px-7 py-8 text-center text-parchment shadow-2xl"
+        className="stagger relative m-0 max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-2rem)] w-full max-w-[24rem] overflow-y-auto overscroll-contain rounded-[18px] border border-gold/40 bg-deep px-7 py-8 text-center text-parchment shadow-2xl"
       >
         <button
           type="button"
