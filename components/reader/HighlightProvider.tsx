@@ -216,7 +216,7 @@ export function HighlightProvider({ children }: { children: ReactNode }) {
 function RangeHint({ onCancel }: { onCancel: () => void }) {
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1.25rem+var(--safe-bottom))] z-50 flex justify-center px-4">
       <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-gold/30 bg-deep/95 px-4 py-2 shadow-2xl backdrop-blur">
         <span className="font-ui text-[10.5px] uppercase tracking-[.14em] text-parchment-2">
           Tap the last verse

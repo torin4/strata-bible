@@ -229,9 +229,9 @@ export default function PricingPage() {
                 return (
                   <li
                     key={book.bookId}
-                    className="flex items-center justify-between gap-3 rounded-[12px] border border-line bg-deep px-4 py-3"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[12px] border border-line bg-deep px-4 py-3"
                   >
-                    <span className="font-display text-[16px] tracking-[.02em] text-parchment-2">
+                    <span className="min-w-0 font-display text-[16px] tracking-[.02em] text-parchment-2">
                       {book.title}
                     </span>
                     {isOwned ? (

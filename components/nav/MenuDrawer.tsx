@@ -88,7 +88,7 @@ export function MenuDrawer() {
         aria-expanded={open}
         aria-controls={DRAWER_ID}
         onClick={() => setOpen(true)}
-        className="fixed left-4 top-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-deep/70 text-mist backdrop-blur transition-colors hover:text-gold-bright"
+        className="fixed left-4 top-[calc(1rem+var(--safe-top))] z-30 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-deep/70 text-mist backdrop-blur transition-colors hover:text-gold-bright"
       >
         <svg
           width="15"
@@ -122,7 +122,7 @@ export function MenuDrawer() {
         aria-label="Menu"
         inert={!open}
         onKeyDown={trapTab}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[272px] max-w-[82vw] flex-col border-r border-line bg-deep px-6 py-7 transition-transform duration-300 ease-out motion-reduce:transition-none ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[272px] max-w-[calc(82vw/var(--app-zoom))] flex-col overflow-y-auto overscroll-contain border-r border-line bg-deep px-6 pb-[calc(1.75rem+var(--safe-bottom))] pt-[calc(1.75rem+var(--safe-top))] transition-transform duration-300 ease-out motion-reduce:transition-none ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >

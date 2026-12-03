@@ -125,7 +125,7 @@ export function DailyCheckIn() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-4 right-4 z-20 rounded-full border border-gold/40 bg-deep/90 px-4 py-2 font-ui text-[10.5px] uppercase tracking-[.14em] text-gold-bright backdrop-blur transition-colors hover:border-gold/70"
+          className="fixed bottom-[calc(1rem+var(--safe-bottom))] right-4 z-20 rounded-full border border-gold/40 bg-deep/90 px-4 py-2 font-ui text-[10.5px] uppercase tracking-[.14em] text-gold-bright backdrop-blur transition-colors hover:border-gold/70"
         >
           How are you today?
         </button>
@@ -226,7 +226,7 @@ function CheckInSheet({
         open
         aria-modal="true"
         aria-labelledby="checkin-title"
-        className="static m-0 max-h-[92vh] w-full max-w-[34rem] overflow-y-auto rounded-t-[20px] border border-line bg-deep px-6 py-7 text-parchment sm:rounded-[20px]"
+        className="static m-0 max-h-[calc((100dvh-var(--safe-top)-1rem)/var(--app-zoom))] w-full max-w-[34rem] overflow-y-auto overscroll-contain rounded-t-[20px] border border-line bg-deep px-5 pb-[calc(1.5rem+var(--safe-bottom))] pt-6 text-parchment sm:rounded-[20px] sm:px-6 sm:py-7"
       >
         {stage === "care" ? (
           <>

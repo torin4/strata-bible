@@ -8,11 +8,24 @@
     text-rendering: optimizeLegibility;
   }
 
+  /* The installed app draws under the iPhone status bar (black-translucent) and, on
+     Face ID phones, the home indicator. These are 0 in a normal browser tab. */
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    /* The reader's text-size zoom (AppTextScale sets it). Anything sized from the
+       viewport (vh, vw) inside the zoomed tree divides by it, or zoom would push it past
+       the screen edge. */
+    --app-zoom: 1;
+  }
+
   body {
     background-color: rgb(var(--shell));
     color: rgb(var(--parchment));
     font-family: "Hanken Grotesk", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
+    padding-top: var(--safe-top);
+    padding-bottom: var(--safe-bottom);
   }
 
   /* The lenses accordion uses native <details>; strip the default marker everywhere. */

@@ -52,7 +52,7 @@ export function ReadingRow({
         href={resumeHref(bookId, reading.id)}
         className="group flex items-baseline justify-between gap-3 px-4 py-3 transition-colors hover:bg-parchment/[0.02]"
       >
-        <span className="flex flex-col">
+        <span className="flex min-w-0 flex-col">
           <span className="flex items-center gap-1.5">
             {isBookmark ? (
               <svg
@@ -86,7 +86,7 @@ export function ReadingRow({
             </span>
           ) : null}
         </span>
-        <span className="flex shrink-0 items-center gap-2">
+        <span className="flex shrink-0 flex-col items-end gap-1 min-[400px]:flex-row min-[400px]:items-center min-[400px]:gap-2">
           <span className="font-ui text-[8.5px] uppercase tracking-[.16em] text-lapis">
             {genreLabel(reading.passages.map((passage) => passage.kind))}
           </span>
