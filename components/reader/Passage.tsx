@@ -1,4 +1,5 @@
 import { CompanionMiddle } from "@/components/companion/CompanionMiddle";
+import { DailyNoteResponse } from "@/components/daily/DailyNoteResponse";
 import { AskResponse } from "@/components/journal/AskResponse";
 import { GROUND_LABEL, PASSAGE_KIND_LABEL } from "@/lib/labels";
 import type { Passage as PassageData } from "@/lib/types";
@@ -28,6 +29,7 @@ export function Passage({
   firstScene,
   showFull,
   onToggleFull,
+  dailyDate,
 }: {
   passage: PassageData;
   bookId: string;
@@ -39,6 +41,9 @@ export function Passage({
   // When true, reveal the verses the sitting omits (the "Full text" toggle).
   showFull?: boolean;
   onToggleFull?: () => void;
+  // Set when a daily note's tap opened this reading: the note's question then waits on this
+  // passage's response layer (it shows only on the passage the note points to).
+  dailyDate?: string;
 }) {
   // Whether this passage leaves any verses out. Only then does the "Full text" control appear.
   const hasOmitted = Boolean(passage.verses?.some((v) => v.omitted));
@@ -168,6 +173,15 @@ export function Passage({
         </>
       ) : null}
       {passage.prayer ? <Prayer prayer={passage.prayer} /> : null}
+      {dailyDate ? (
+        <DailyNoteResponse
+          date={dailyDate}
+          bookId={bookId}
+          readingId={readingId}
+          readingTitle={readingTitle}
+          passageRef={passage.ref}
+        />
+      ) : null}
       <PassageNotes
         readingId={readingId}
         passageRef={passage.ref}

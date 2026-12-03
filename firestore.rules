@@ -24,7 +24,8 @@ service cloud.firestore {
           && request.resource.data.size() <= 12;
       }
 
-      // Reader state: highlights, progress, prefs, lastRead, bookmark, companionUsage. Each is a
+      // Reader state: highlights, progress, prefs, lastRead, bookmark, companionUsage, daily
+      // (the day's last open and a skipped check-in). Each is a
       // single small document the client merges into. (companionUsage.freeDraws is written
       // with an increment() transform, which security rules cannot validate reliably, so
       // a tamper-proof free-draw cap belongs server-side, not here.)
@@ -36,6 +37,37 @@ service cloud.firestore {
       match /companion/{cacheId} {
         allow read, write: if isOwner(userId);
       }
+
+      // Daily check-ins ("How are you right now?"), one per local day, keyed YYYY-MM-DD.
+      // Private to the reader, deletable by them, and read by the daily-note writer only to
+      // write their own note. A mood key and an optional short sentence, nothing else.
+      match /checkins/{day} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly(['mood', 'note', 'date', 'createdAt'])
+          && request.resource.data.mood is string
+          && request.resource.data.mood.size() <= 40
+          && request.resource.data.date == day
+          && (!('note' in request.resource.data)
+              || (request.resource.data.note is string
+                  && request.resource.data.note.size() <= 280));
+      }
+
+      // Daily notes, written only by the server's scheduler. The reader may read theirs and
+      // mark it opened or answered; nothing else about a note is theirs to change.
+      match /daily/{day} {
+        allow read, delete: if isOwner(userId);
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['openedAt', 'completedAt']);
+      }
+    }
+
+    // Daily-note settings and push subscriptions, written only by the server (which checks
+    // every endpoint). The reader may read their own to see whether the note is on.
+    match /dailySubscribers/{uid} {
+      allow read: if isOwner(uid);
     }
 
     // Stripe extension ("Run Payments with Stripe"). A reader creates and reads only their

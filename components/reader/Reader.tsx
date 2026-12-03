@@ -4,6 +4,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useSubscription } from "@/components/auth/SubscriptionProvider";
 import { Paywall } from "@/components/billing/Paywall";
 import { BookmarkButton } from "@/components/reader/BookmarkButton";
+import { isDateKey } from "@/lib/daily";
 import { TIER_LABEL, genreLabel } from "@/lib/labels";
 import { setScene } from "@/lib/progress";
 import type { Capstone as CapstoneData, Movement, Reading } from "@/lib/types";
@@ -63,6 +64,13 @@ export function Reader({
       10,
     );
     return Number.isInteger(s) && s > 0 && s <= maxScene ? s : 0;
+  });
+  // A daily note's tap arrives with ?daily=<date>. Captured once, before the scene effect
+  // below rewrites the URL, so the note's question can wait on its passage.
+  const [dailyDate] = useState<string | undefined>(() => {
+    if (typeof window === "undefined") return undefined;
+    const value = new URLSearchParams(window.location.search).get("daily");
+    return isDateKey(value) ? value : undefined;
   });
   // "Full text": reveal the verses the sitting omits. Held here, not in the Passage, so it
   // persists as the reader steps scene to scene rather than resetting on each turn.
@@ -233,6 +241,7 @@ export function Reader({
               firstScene={isFirst}
               showFull={showFull}
               onToggleFull={() => setShowFull((v) => !v)}
+              dailyDate={dailyDate}
             />
 
             {!isLastPassage && reading.closeMid ? (
