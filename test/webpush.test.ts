@@ -91,4 +91,17 @@ describe("push endpoints", () => {
     ).toBe(false);
     expect(isAllowedPushEndpoint("not a url")).toBe(false);
   });
+
+  // Chrome Beta, Dev and Canary, and Chromium browsers such as Brave, subscribe here.
+  it("accepts Chromium's second FCM host, and nothing that only resembles it", () => {
+    expect(isAllowedPushEndpoint("https://jmt17.google.com/fcm/send/x")).toBe(
+      true,
+    );
+    expect(isAllowedPushEndpoint("https://www.google.com/fcm/send/x")).toBe(
+      false,
+    );
+    expect(
+      isAllowedPushEndpoint("https://jmt17.google.com.evil.example/fcm/send/x"),
+    ).toBe(false);
+  });
 });
