@@ -204,6 +204,10 @@ export async function sendPush(
 // the scheduler at an arbitrary URL.
 const PUSH_HOSTS = [
   /^fcm\.googleapis\.com$/,
+  // Chromium hands out this host in place of fcm.googleapis.com on every channel but Chrome
+  // Stable (Beta, Dev, Canary) and in Chromium-based browsers such as Brave and Vivaldi.
+  // Exact host only: no other google.com name is a push service.
+  /^jmt17\.google\.com$/,
   /^android\.googleapis\.com$/,
   /^updates\.push\.services\.mozilla\.com$/,
   /^web\.push\.apple\.com$/,
