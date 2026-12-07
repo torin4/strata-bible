@@ -13,7 +13,10 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -68,6 +71,39 @@ export function subscribeCheckin(
               mood: data.mood as MoodKey,
               note: typeof data.note === "string" ? data.note : undefined,
               date,
+            }
+          : null,
+      );
+    },
+    () => onChange(null),
+  );
+}
+
+// The reader's most recent check-in, whatever day it was. Check-ins are asked about once a
+// week, so this is what decides whether to ask again.
+export function subscribeLatestCheckin(
+  uid: string,
+  onChange: (checkin: Checkin | null) => void,
+): Unsubscribe {
+  if (!db) {
+    onChange(null);
+    return () => {};
+  }
+  return onSnapshot(
+    query(
+      collection(db, "users", uid, "checkins"),
+      orderBy("date", "desc"),
+      limit(1),
+    ),
+    (snap) => {
+      const d = snap.docs[0];
+      const data = d?.data();
+      onChange(
+        d && data && typeof data.mood === "string"
+          ? {
+              mood: data.mood as MoodKey,
+              note: typeof data.note === "string" ? data.note : undefined,
+              date: d.id,
             }
           : null,
       );
@@ -164,6 +200,9 @@ export function subscribeNote(
         passageRef: String(d.passageRef ?? ""),
         sceneIndex: typeof d.sceneIndex === "number" ? d.sceneIndex : 0,
         ref: String(d.ref ?? ""),
+        verse: typeof d.verse === "number" ? d.verse : undefined,
+        verseText: typeof d.verseText === "string" ? d.verseText : undefined,
+        verseRef: typeof d.verseRef === "string" ? d.verseRef : undefined,
         line: String(d.line ?? ""),
         question: String(d.question ?? ""),
         source: (d.source ?? "reading") as NoteSource,
@@ -245,6 +284,19 @@ async function registration(): Promise<ServiceWorkerRegistration> {
     );
   }
   return navigator.serviceWorker.register("/sw.js");
+}
+
+// Take the day's notification off the lock screen and out of Notification Center once the
+// reader has the app open: the verse is on the home page now, so the notification has done
+// its job. Quietly does nothing where the browser cannot list notifications.
+export async function clearDailyNotifications(): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+    return;
+  }
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg || typeof reg.getNotifications !== "function") return;
+  const shown = await reg.getNotifications({ tag: "strata-daily" });
+  for (const n of shown) n.close();
 }
 
 export async function currentPushEndpoint(): Promise<string | null> {

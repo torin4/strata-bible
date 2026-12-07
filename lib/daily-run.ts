@@ -1,4 +1,5 @@
 import {
+  CHECKIN_EVERY_DAYS,
   SEND_WINDOW_MINUTES,
   addDays,
   buildAtMinutes,
@@ -8,6 +9,7 @@ import {
   localDate,
   localMinutes,
   moodFor,
+  noteText,
   notificationPayload,
   parseSendAt,
 } from "@/lib/daily";
@@ -38,7 +40,7 @@ import {
 // The daily-note scheduler. One run every quarter hour walks the readers who turned the
 // note on and, for each, in their own time zone:
 //   - writes today's note once it is past 03:00 their time (or just before an earlier send
-//     time), from yesterday's check-in, their reading, and what they wrote;
+//     time), from this week's check-in, their reading, and what they wrote;
 //   - sends it once it is past their chosen time.
 // Every step is idempotent and guarded by a precondition, so overlapping or repeated runs
 // never write two notes or send one twice.
@@ -118,27 +120,26 @@ export async function gatherSignals(
 ): Promise<ReaderSignals> {
   const base = `users/${sub.uid}`;
   const yesterday = addDays(today, -1);
-  const [
-    checkToday,
-    checkYesterday,
-    lastRead,
-    progress,
-    highlights,
-    state,
-    entries,
-    notes,
-  ] = await Promise.all([
-    adminGet(`${base}/checkins/${today}`),
-    adminGet(`${base}/checkins/${yesterday}`),
-    adminGet(`${base}/state/lastRead`),
-    adminGet(`${base}/state/progress`),
-    adminGet(`${base}/state/highlights`),
-    adminGet(`${base}/state/daily`),
-    adminLatest(`${base}/entries`, "createdAt", 5),
-    adminLatest(`${base}/daily`, "date", 14),
-  ]);
+  const [checkins, lastRead, progress, highlights, state, entries, notes] =
+    await Promise.all([
+      adminLatest(`${base}/checkins`, "date", 1),
+      adminGet(`${base}/state/lastRead`),
+      adminGet(`${base}/state/progress`),
+      adminGet(`${base}/state/highlights`),
+      adminGet(`${base}/state/daily`),
+      adminLatest(`${base}/entries`, "createdAt", 5),
+      adminLatest(`${base}/daily`, "date", 14),
+    ]);
 
-  const checkDoc = checkToday ?? checkYesterday;
+  // Check-ins are weekly: the latest one counts for the week after it.
+  const latest = checkins[0];
+  const checkDoc =
+    latest &&
+    isDateKey(latest.id) &&
+    daysBetween(latest.id, today) >= 0 &&
+    daysBetween(latest.id, today) < CHECKIN_EVERY_DAYS
+      ? latest
+      : undefined;
   const checkin = checkDoc
     ? {
         date: checkDoc.id,
@@ -192,8 +193,9 @@ export async function gatherSignals(
   const previousDoc = notes.find((n) => n.id === yesterday);
   const previous = previousDoc
     ? {
-        ref: str(previousDoc.data.ref) ?? "",
-        line: str(previousDoc.data.line) ?? "",
+        ref: str(previousDoc.data.verseRef) ?? str(previousDoc.data.ref) ?? "",
+        verse:
+          str(previousDoc.data.verseText) ?? str(previousDoc.data.line) ?? "",
         question: str(previousDoc.data.question) ?? "",
         opened: Boolean(dateOf(previousDoc.data.openedAt)),
         answered: Boolean(dateOf(previousDoc.data.completedAt)),
@@ -253,9 +255,15 @@ async function sendNote(
   keys: VapidKeys,
 ): Promise<"sent" | "failed"> {
   const d = note.data;
-  const payload = notificationPayload({
+  const { text, cite } = noteText({
+    verseText: str(d.verseText),
+    verseRef: str(d.verseRef),
     line: str(d.line) ?? "",
     ref: str(d.ref) ?? "",
+  });
+  const payload = notificationPayload({
+    line: text,
+    ref: cite,
     bookId: str(d.bookId) ?? "",
     readingId: str(d.readingId) ?? "",
     sceneIndex: typeof d.sceneIndex === "number" ? d.sceneIndex : 0,
@@ -337,7 +345,9 @@ async function processReader(
         passageRef: candidate.passageRef,
         sceneIndex: candidate.sceneIndex,
         ref: candidate.ref,
-        line: written.line,
+        verse: written.verse,
+        verseText: written.verseText,
+        verseRef: written.verseRef,
         question: written.question,
         source: written.source,
         care: written.care,

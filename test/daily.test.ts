@@ -3,6 +3,7 @@ import {
   MOODS,
   addDays,
   buildAtMinutes,
+  checkinDue,
   daysBetween,
   displayRef,
   isLockScreenSafe,
@@ -13,6 +14,7 @@ import {
   notificationPayload,
   parseSendAt,
   tidyLine,
+  verseCitation,
 } from "@/lib/daily";
 import { describe, expect, it } from "vitest";
 
@@ -130,5 +132,31 @@ describe("lock-screen privacy", () => {
     expect(tidyLine('"Jacob wrestled — and was blessed."\n')).toBe(
       "Jacob wrestled, and was blessed.",
     );
+  });
+});
+
+describe("weekly check-in", () => {
+  it("asks again only after a week without a check-in or a skip", () => {
+    expect(checkinDue("2026-12-07", null, null)).toBe(true);
+    expect(checkinDue("2026-12-07", "2026-12-01", null)).toBe(false);
+    expect(checkinDue("2026-12-07", "2026-11-30", null)).toBe(true);
+    expect(checkinDue("2026-12-07", "2026-11-20", "2026-12-05")).toBe(false);
+    expect(checkinDue("2026-12-07", "2026-11-20", "2026-11-30")).toBe(true);
+  });
+});
+
+describe("verse citations", () => {
+  it("cites one verse of a passage", () => {
+    expect(verseCitation("Genesis", "15:1–6", 6)).toBe("Genesis 15:6");
+    expect(verseCitation("Psalms", "Psalm 13", 5)).toBe("Psalm 13:5");
+    expect(verseCitation("Exodus", "Exodus 4 (selected)", 2)).toBe(
+      "Exodus 4:2",
+    );
+    expect(verseCitation("Romans", "Romans 7:14–25", 19)).toBe("Romans 7:19");
+    expect(verseCitation("1 Kings", "1 Kings 3:5–14", 9)).toBe("1 Kings 3:9");
+  });
+
+  it("keeps the passage reference when it crosses chapters", () => {
+    expect(verseCitation("Genesis", "1:1–2:3", 2)).toBe("Genesis 1:1–2:3");
   });
 });

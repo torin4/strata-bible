@@ -18,6 +18,11 @@ export interface Candidate {
   passageTitle: string;
   sceneIndex: number;
   ref: string; // display reference, e.g. "Psalm 13"
+  bookTitle: string;
+  // The passage's own verses, BSB text, that a note may put on the lock screen. Context
+  // verses the sitting omits are left out.
+  verses: { n: number; text: string }[];
+  inTextTurn?: number;
   speaksTo?: string;
   turn?: string;
   ask?: string;
@@ -46,6 +51,17 @@ function toCandidate(
     passageTitle: passage.title,
     sceneIndex,
     ref: displayRef(book.title, passage.ref),
+    bookTitle: book.title,
+    verses: (passage.verses ?? passage.statutes ?? passage.sayings ?? [])
+      .filter((v) => !v.omitted && v.text.trim())
+      .map((v) => ({
+        n: v.n,
+        text: v.text
+          .replace(/<[^>]*>/g, "")
+          .replace(/\s+/g, " ")
+          .trim(),
+      })),
+    inTextTurn: passage.inTextTurn,
     speaksTo: theme?.speaksTo,
     turn: passage.addr?.text,
     ask: passage.ask,
