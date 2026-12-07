@@ -2,11 +2,13 @@ import { suggestsRisk } from "@/lib/care";
 import { COMPANION_MODEL } from "@/lib/companion-server";
 import {
   type Mood,
-  NOTE_LINE_MAX,
   NOTE_QUESTION_MAX,
+  NOTE_VERSE_MAX,
   type NoteSource,
+  daysBetween,
   isLockScreenSafe,
   tidyLine,
+  verseCitation,
 } from "@/lib/daily";
 import {
   type Candidate,
@@ -20,12 +22,15 @@ import type { Reading } from "@/lib/types";
 import Anthropic from "@anthropic-ai/sdk";
 
 // Writes one reader's daily note: picks a real passage that meets them where they are and
-// writes the one-line address that goes on their lock screen, plus the short question that
-// waits on the passage's response layer. Pure apart from the model call, so the scheduler
+// one verse from it for their lock screen, plus the short question that waits on the
+// passage's response layer. The verse is always the BSB text from the app's own content,
+// never words the model wrote. Pure apart from the model call, so the scheduler
 // gathers the reader's signals and this decides; tests drive it with a stub model.
 
 export interface ReaderSignals {
   today: string;
+  // Their latest check-in from the past week. Check-ins are weekly, so one answer shapes
+  // every note until the next.
   checkin: { mood?: Mood; note?: string; date: string } | null;
   lastRead: { readingId: string; scene: number } | null;
   // Short excerpts of what they wrote recently: journal responses and verse notes. Private:
@@ -34,7 +39,7 @@ export interface ReaderSignals {
   // Yesterday's note, so today's can continue from it.
   previous: {
     ref: string;
-    line: string;
+    verse: string; // the verse it sent (or, on older notes, its authored line)
     question: string;
     opened: boolean;
     answered: boolean;
@@ -46,7 +51,9 @@ export interface ReaderSignals {
 
 export interface WrittenNote {
   candidate: Candidate;
-  line: string;
+  verse: number;
+  verseText: string;
+  verseRef: string;
   question: string;
   source: NoteSource;
   care: boolean;
@@ -56,18 +63,20 @@ export type ComposeModel = (input: {
   system: string;
   user: string;
   keys: string[];
-}) => Promise<{ choice?: unknown; line?: unknown; question?: unknown } | null>;
+}) => Promise<{ choice?: unknown; verse?: unknown; question?: unknown } | null>;
 
 // After this many days with no visit and no check-in, the note turns gentle: a way back in,
 // not a lesson. Two full missed days (opened Monday, nothing Tuesday or Wednesday, note
 // Thursday morning) is three days away.
 export const RETURN_AFTER_DAYS = 3;
 
+// A long absence comes first: a check-in from earlier in the week matters less than a gentle
+// way back in.
 export function chooseSource(signals: ReaderSignals): NoteSource {
-  if (signals.checkin) return "checkin";
   if (signals.hasHistory && signals.daysAway >= RETURN_AFTER_DAYS) {
     return "return";
   }
+  if (signals.checkin) return "checkin";
   if (signals.lastRead) return "reading";
   return "start";
 }
@@ -123,7 +132,8 @@ export function candidatesFor(
     default:
       lists = [];
   }
-  const merged = mergeCandidates(lists, 14);
+  // Each candidate carries its verses into the prompt, so the list stays short.
+  const merged = mergeCandidates(lists, 10);
   if (merged.length) return merged;
   return startCandidates({ canRead });
 }
@@ -133,24 +143,23 @@ export function sensitiveWordsFor(mood: Mood | undefined): Set<string> {
   return new Set(mood?.lockWords ?? []);
 }
 
-const SYSTEM = `You write STRATA's daily note. STRATA is a Bible reading app that reads each passage in four layers: the history, the meaning, the address (how it speaks to the reader now), and the response (a question they answer). Once a day a reader gets one notification. You choose the passage and write two things.
+const SYSTEM = `You choose STRATA's daily verse. STRATA is a Bible reading app that reads each passage in four layers: the history, the meaning, the address (how it speaks to the reader now), and the response (a question they answer). Once a day a reader gets one notification: a single verse of Scripture, word for word, with its reference. You choose the verse and write one question.
 
-1. line: the address, one sentence on the reader's lock screen, in the second person, that turns them toward the chosen passage today. At most 110 characters.
-2. question: one short, open question that waits for them when they tap, on the passage's response layer. At most 160 characters. Not rhetorical, not yes or no.
+1. choice: exactly one passage, by its key, from the candidates you are given.
+2. verse: the number of one verse from that passage's own list of verses. It goes on the reader's lock screen exactly as written, so it must make sense on its own, out of context. Prefer a verse under ${NOTE_VERSE_MAX} characters. Never name or invent any other verse.
+3. question: one short, open question that waits for them when they tap, on the passage's response layer. At most 160 characters. Not rhetorical, not yes or no.
 
-Choose exactly one passage, by its key, from the candidates you are given. Never name or invent any other verse.
+The lock screen is public. Anyone holding the phone can read it. Prefer a verse that meets the reader sideways rather than one that names their struggle in plain words. The question is private and may speak more directly, but must not quote the reader's words back.
 
-The lock screen is public. Anyone holding the phone can read the line. So the line must never name what the reader is going through, their mood, a person in their life, or anything they wrote, and must never quote their words. Speak to it sideways, through the passage: "God speaks to Hagar in the desert, where no one else came looking." not "You feel lonely." The question is private and may speak more directly, but must not quote their words back either.
-
-Voice: plain, warm, and clear, the way C.S. Lewis explains things. Complete sentences. Make a person the subject (God, a character in the passage, or you), never the text or an idea. No em dashes, no exclamation marks, no emoji, no religious cliches, no tidy morals, no guilt. Do not mention the app, notifications, or streaks.
+Voice for the question: plain, warm, and clear, the way C.S. Lewis explains things. Complete sentences. No em dashes, no exclamation marks, no emoji, no religious cliches, no tidy morals, no guilt. Do not mention the app, notifications, or streaks.
 
 How to choose:
-- source "checkin": the reader told you how they were yesterday. Choose the passage that meets that most honestly, and favor one that also connects to what they have been reading or writing.
-- source "reading": no check-in. Follow what they have been reading, usually the next scene they have not finished.
-- source "start": a new reader. Choose the opening passage and invite them in.
-- source "return": they have been away a few days. Make it light, a gentle way back in. No lesson, no catching up, and never mention that they were away.
-- If yesterday's note is given, today's may continue from it, but do not repeat its passage.
-- If "care" is true, the reader may be in a very hard place. Be especially gentle and steady. Do not exhort or instruct.
+- source "checkin": the reader told you how they were this week (checkin.daysAgo says when). Choose the verse that meets that most honestly, and favor one that also connects to what they have been reading or writing.
+- source "reading": no recent check-in. Follow what they have been reading, usually the next scene they have not finished.
+- source "start": a new reader. Choose from the opening passage and invite them in.
+- source "return": they have been away a few days. Choose a verse that is a gentle way back in. No lesson, and the question never mentions that they were away.
+- If yesterday's note is given, do not send the same verse again.
+- If "care" is true, the reader may be in a very hard place. Choose a steady, gentle verse. Do not exhort or instruct.
 
 Return only the JSON the schema asks for.`;
 
@@ -170,13 +179,14 @@ export function buildPrompt(
     checkin: signals.checkin
       ? {
           mood: signals.checkin.mood?.label ?? null,
+          daysAgo: daysBetween(signals.checkin.date, signals.today),
           said: signals.checkin.note ? clip(signals.checkin.note, 400) : null,
         }
       : null,
     yesterdaysNote: signals.previous
       ? {
           passage: signals.previous.ref,
-          line: signals.previous.line,
+          verse: signals.previous.verse,
           question: signals.previous.question,
           opened: signals.previous.opened,
           answered: signals.previous.answered,
@@ -193,17 +203,38 @@ export function buildPrompt(
       speaksTo: c.speaksTo ?? null,
       turn: c.turn ? clip(c.turn, 360) : null,
       ask: c.ask ?? null,
+      verses: c.verses.map((v) => ({ n: v.n, text: clip(v.text, 400) })),
     })),
   };
   return `Write today's note for this reader.\n\n${JSON.stringify(payload, null, 2)}`;
 }
 
-const FALLBACK_LINE: Record<NoteSource, string> = {
-  checkin: "Here is a passage to carry into today.",
-  reading: "Your next passage is ready when you are.",
-  start: "Here is a place to begin.",
-  return: "No catching up needed. Here is a quiet place to start again.",
-};
+// The verse for the lock screen. The model's pick when it is one of the passage's verses and
+// fits; otherwise the verse where the text itself turns, then the first that fits. "Fits"
+// means short enough for a lock screen and free of the words that would name the reader's
+// need. When nothing fits, the shortest verse goes anyway: Scripture is never swapped for
+// words of our own.
+export function pickVerse(
+  candidate: Candidate,
+  wanted: unknown,
+  sensitive: Iterable<string>,
+): { n: number; text: string } | null {
+  const { verses } = candidate;
+  if (verses.length === 0) return null;
+  const words = [...sensitive];
+  const fits = (v: { text: string }) =>
+    v.text.length <= NOTE_VERSE_MAX && isLockScreenSafe(v.text, [], words);
+  const byNumber = (n: unknown) =>
+    typeof n === "number"
+      ? verses.find((v) => v.n === n && fits(v))
+      : undefined;
+  return (
+    byNumber(wanted) ??
+    byNumber(candidate.inTextTurn) ??
+    verses.find(fits) ??
+    [...verses].sort((a, b) => a.text.length - b.text.length)[0]
+  );
+}
 
 const FALLBACK_QUESTION =
   "What in this passage stays with you as you begin today?";
@@ -216,7 +247,7 @@ export async function writeNote(
 ): Promise<WrittenNote | null> {
   const source = chooseSource(signals);
   const candidates = candidatesFor(source, signals, canRead, seed).filter(
-    candidateExists,
+    (c) => candidateExists(c) && c.verses.length > 0,
   );
   if (candidates.length === 0) return null;
 
@@ -246,13 +277,8 @@ export async function writeNote(
   ].filter(Boolean);
   const sensitive = sensitiveWordsFor(signals.checkin?.mood);
 
-  const rawLine = typeof answer?.line === "string" ? tidyLine(answer.line) : "";
-  const line =
-    rawLine &&
-    rawLine.length <= NOTE_LINE_MAX &&
-    isLockScreenSafe(rawLine, privateTexts, sensitive)
-      ? rawLine
-      : FALLBACK_LINE[source];
+  const verse = pickVerse(candidate, answer?.verse, sensitive);
+  if (!verse) return null;
 
   const rawQuestion =
     typeof answer?.question === "string" ? tidyLine(answer.question) : "";
@@ -264,11 +290,19 @@ export async function writeNote(
       ? rawQuestion
       : (candidate.ask ?? FALLBACK_QUESTION);
 
-  return { candidate, line, question, source, care };
+  return {
+    candidate,
+    verse: verse.n,
+    verseText: verse.text,
+    verseRef: verseCitation(candidate.bookTitle, candidate.passageRef, verse.n),
+    question,
+    source,
+    care,
+  };
 }
 
 // The production model: the companion's model with structured output, so the answer is
-// always a key from the list and two strings.
+// always a key from the list, a verse number, and a question.
 export function anthropicComposer(): ComposeModel | null {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return null;
@@ -288,10 +322,10 @@ export function anthropicComposer(): ComposeModel | null {
             additionalProperties: false,
             properties: {
               choice: { type: "string", enum: keys },
-              line: { type: "string" },
+              verse: { type: "integer" },
               question: { type: "string" },
             },
-            required: ["choice", "line", "question"],
+            required: ["choice", "verse", "question"],
           },
         },
       },
@@ -301,7 +335,7 @@ export function anthropicComposer(): ComposeModel | null {
     if (!block || block.type !== "text") return null;
     return JSON.parse(block.text) as {
       choice?: unknown;
-      line?: unknown;
+      verse?: unknown;
       question?: unknown;
     };
   };

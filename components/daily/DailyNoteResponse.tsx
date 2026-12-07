@@ -4,13 +4,13 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { CrisisSupport } from "@/components/daily/CrisisSupport";
 import { openCheckin } from "@/components/daily/DailyCheckIn";
 import { JournalComposer } from "@/components/journal/JournalComposer";
-import type { DailyNote } from "@/lib/daily";
+import { type DailyNote, noteText } from "@/lib/daily";
 import { markNote, subscribeNote } from "@/lib/daily-client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-// Where a daily note's tap lands: under the passage's own response layer, the note's line
+// Where a daily note's tap lands: under the passage's own response layer, the note's verse
 // and its one short question, with a place to answer it straight into the journal. Answering
 // marks the day complete, gently; a missed day is never mentioned. If what the reader wrote
 // suggested they may be in danger, real crisis support sits above everything else.
@@ -78,6 +78,7 @@ export function DailyNoteResponse({
   if (!matches || !note) return null;
 
   const complete = Boolean(note.completedAt);
+  const { text, cite } = noteText(note);
 
   return (
     <div ref={ref} className="mt-7 scroll-mt-20">
@@ -87,7 +88,12 @@ export function DailyNoteResponse({
           Today's note
         </div>
         <p className="mt-2 font-scripture text-[16px] italic leading-[1.5] text-parchment-2">
-          {note.line}
+          {text}
+          {note.verseText ? (
+            <span className="ml-2 font-ui text-[11px] not-italic tracking-[.06em] text-mist">
+              {cite}
+            </span>
+          ) : null}
         </p>
         <p className="mt-3 font-scripture text-[18px] leading-[1.5] text-parchment">
           {note.question}

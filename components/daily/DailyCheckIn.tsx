@@ -8,17 +8,19 @@ import {
   type DailyNote,
   MOODS,
   type MoodKey,
+  checkinDue,
   localDate,
 } from "@/lib/daily";
 import {
   type Checkin,
   type DailyState,
+  clearDailyNotifications,
   currentPushEndpoint,
   deviceTimeZone,
   saveCheckin,
   setDailyState,
-  subscribeCheckin,
   subscribeDailyState,
+  subscribeLatestCheckin,
   subscribeNote,
 } from "@/lib/daily-client";
 import Link from "next/link";
@@ -45,15 +47,18 @@ function isEligiblePath(pathname: string): boolean {
   );
 }
 
-// "How are you right now?" On the first open of each day a signed-in reader is asked, once,
-// with a tap on a chip and an optional sentence. Skipping is fine: the question then waits as
-// a small reminder until they answer or the day ends. The answer is the seed for tomorrow's
-// note. It is stored privately under their account and they can delete it in Settings.
+// "How are you right now?" About once a week a signed-in reader is asked, once, with a tap on
+// a chip and an optional sentence: when they have not checked in for a week and have not
+// turned it down in that time. Skipping is fine: the question waits as a small reminder for
+// the rest of that day, then not again for a week. They can check in sooner from the menu.
+// The answer shapes the notes for the week after it. It is stored privately under their
+// account and they can delete it in Settings.
 export function DailyCheckIn() {
   const { user, configured } = useAuth();
   const pathname = usePathname();
   const uid = user?.uid ?? null;
   const [today, setToday] = useState<string | null>(null);
+  // Their most recent check-in, from any day.
   const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
   const [state, setState] = useState<DailyState | null | undefined>(undefined);
   const [note, setNote] = useState<DailyNote | null>(null);
@@ -69,7 +74,7 @@ export function DailyCheckIn() {
     if (!uid || !today) return;
     setCheckin(undefined);
     setState(undefined);
-    const offCheckin = subscribeCheckin(uid, today, setCheckin);
+    const offCheckin = subscribeLatestCheckin(uid, setCheckin);
     const offState = subscribeDailyState(uid, setState);
     const offNote = subscribeNote(uid, today, setNote);
     return () => {
@@ -87,12 +92,26 @@ export function DailyCheckIn() {
     }
   }, [uid, today, state]);
 
-  // Open on its own once per day: not answered, not skipped, on an ordinary page, and not
-  // when a note's tap has just brought them to its question.
+  // The app is open, so the day's notification can leave the lock screen: its verse is on
+  // the home page. Again whenever the app comes back to the front.
+  useEffect(() => {
+    const clear = () => {
+      if (document.visibilityState === "visible") {
+        clearDailyNotifications().catch(() => {});
+      }
+    };
+    clear();
+    document.addEventListener("visibilitychange", clear);
+    return () => document.removeEventListener("visibilitychange", clear);
+  }, []);
+
+  // Open on its own about once a week: no check-in and no "Not now" in the past week, on an
+  // ordinary page, and not when a note's tap has just brought them to its question.
   useEffect(() => {
     if (autoShown.current || !uid || !today) return;
-    if (checkin !== null || !state) return;
-    if (state.skippedOn === today || !isEligiblePath(pathname)) return;
+    if (checkin === undefined || !state) return;
+    if (!checkinDue(today, checkin?.date, state.skippedOn)) return;
+    if (!isEligiblePath(pathname)) return;
     if (new URLSearchParams(window.location.search).has("daily")) return;
     autoShown.current = true;
     setOpen(true);
@@ -104,18 +123,23 @@ export function DailyCheckIn() {
     return () => window.removeEventListener(OPEN_CHECKIN_EVENT, onOpen);
   }, []);
 
+  const checkedInToday = checkin?.date === today;
+
   const skip = useCallback(() => {
     setOpen(false);
-    if (uid && today && !checkin) {
+    if (uid && today && !checkedInToday) {
       setDailyState(uid, { skippedOn: today }).catch(() => {});
     }
-  }, [uid, today, checkin]);
+  }, [uid, today, checkedInToday]);
 
   if (!configured || !uid || !today) return null;
 
+  // The reminder only on the day the weekly question was put off.
   const waiting =
-    checkin === null &&
+    checkin !== undefined &&
+    !checkedInToday &&
     state?.skippedOn === today &&
+    checkinDue(today, checkin?.date, null) &&
     isEligiblePath(pathname) &&
     !open;
 
@@ -134,7 +158,7 @@ export function DailyCheckIn() {
         <CheckInSheet
           uid={uid}
           today={today}
-          existing={checkin ?? null}
+          existing={checkedInToday ? (checkin ?? null) : null}
           previous={note?.openedAt ? note.ref : null}
           onClose={() => setOpen(false)}
           onSkip={skip}
@@ -282,8 +306,8 @@ function CheckInSheet({
               Thank you.
             </h2>
             <p className="mt-2 font-body text-[15px] leading-[1.65] text-mist">
-              Tomorrow's note will start from here, and from what you read
-              today.
+              Your verses this week will start from here, and from what you
+              read.
             </p>
             <label className="mt-5 block">
               <span className="mb-2 block font-ui text-[10px] uppercase tracking-[.14em] text-mist-2">
@@ -305,7 +329,7 @@ function CheckInSheet({
                   onClick={onClose}
                   className="text-lapis transition-colors hover:text-parchment"
                 >
-                  Get tomorrow's note on your phone
+                  Get a verse on your phone each morning
                 </Link>
                 .
               </p>
@@ -353,7 +377,7 @@ function CheckInSheet({
               How are you right now?
             </h2>
             <p className="mt-1 font-body text-[13.5px] italic leading-[1.6] text-mist-2">
-              Tomorrow's note will begin here. Only you see this.
+              Your verses this week will begin here. Only you see this.
             </p>
             <fieldset
               aria-label="How you are"

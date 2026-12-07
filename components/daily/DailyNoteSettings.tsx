@@ -80,9 +80,9 @@ export function DailyNoteSettings() {
         Daily note
       </h2>
       <p className="font-body text-[13px] leading-[1.6] text-mist-2">
-        Each morning, one line and a passage chosen for you, from how you said
-        you were and what you have been reading. The notification never names
-        what you are going through. Tap it to answer one short question.
+        Each morning, one verse of Scripture chosen for you, from how you said
+        you were this week and what you have been reading. It also waits on the
+        home page. Tap it to read the passage and answer one short question.
       </p>
 
       {!user ? (

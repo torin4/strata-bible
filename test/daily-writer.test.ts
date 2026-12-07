@@ -1,4 +1,5 @@
 import { isFreeReading } from "@/lib/access";
+import { findReadingAnywhere } from "@/lib/content";
 import { moodFor } from "@/lib/daily";
 import {
   candidateExists,
@@ -10,6 +11,7 @@ import {
   type ComposeModel,
   type ReaderSignals,
   chooseSource,
+  pickVerse,
   writeNote,
 } from "@/lib/daily-writer";
 import { describe, expect, it } from "vitest";
@@ -27,13 +29,21 @@ const base: ReaderSignals = {
 const all = () => true;
 
 describe("choosing where the note comes from", () => {
-  it("follows a check-in, then a long absence, then the reading, then the start", () => {
+  it("follows a long absence, then a check-in, then the reading, then the start", () => {
     const anxious = moodFor("anxious");
     expect(
       chooseSource({
         ...base,
-        checkin: { date: "2026-12-02", mood: anxious },
-        daysAway: 5,
+        checkin: { date: "2026-11-30", mood: anxious },
+        daysAway: 3,
+        hasHistory: true,
+      }),
+    ).toBe("return");
+    expect(
+      chooseSource({
+        ...base,
+        checkin: { date: "2026-11-30", mood: anxious },
+        daysAway: 1,
         hasHistory: true,
       }),
     ).toBe("checkin");
@@ -108,70 +118,80 @@ describe("candidates", () => {
   });
 });
 
+// The verse text a passage really holds in the app's content, BSB, with markup and line
+// breaks flattened the same way the writer does.
+function contentVerse(readingId: string, scene: number, n: number): string {
+  const passage = findReadingAnywhere(readingId)?.reading.passages[scene];
+  const v = [
+    ...(passage?.verses ?? []),
+    ...(passage?.statutes ?? []),
+    ...(passage?.sayings ?? []),
+  ].find((x) => x.n === n);
+  return (v?.text ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 describe("writing the note", () => {
   const stub = (answer: {
     choice?: string;
-    line?: string;
+    verse?: number;
     question?: string;
   }) => (async () => answer) as ComposeModel;
+  const reading = {
+    ...base,
+    lastRead: { readingId: "gen-15", scene: 0 },
+    hasHistory: true,
+  };
 
-  it("uses the model's passage, line, and question when they pass the checks", async () => {
+  it("sends the verse the model chose, word for word from the BSB", async () => {
     const note = await writeNote(
-      {
-        ...base,
-        lastRead: { readingId: "gen-15", scene: 0 },
-        hasHistory: true,
-      },
+      reading,
       all,
       stub({
         choice: "c1",
-        line: "God took Abram outside and told him to count the stars.",
+        verse: 6,
         question: "What promise are you still waiting to see?",
       }),
       "seed",
     );
     expect(note?.candidate.readingId).toBe("gen-15");
-    expect(note?.line).toBe(
-      "God took Abram outside and told him to count the stars.",
+    expect(note?.verse).toBe(6);
+    expect(note?.verseText).toBe(
+      contentVerse("gen-15", note?.candidate.sceneIndex ?? 0, 6),
     );
+    expect(note?.verseRef).toBe("Genesis 15:6");
     expect(note?.question).toBe("What promise are you still waiting to see?");
     expect(note?.care).toBe(false);
   });
 
-  it("never trusts a passage the model made up", async () => {
+  it("never trusts a passage or verse the model made up", async () => {
     const note = await writeNote(
-      {
-        ...base,
-        lastRead: { readingId: "gen-15", scene: 0 },
-        hasHistory: true,
-      },
+      reading,
       all,
-      stub({ choice: "John 3:16", line: "A line.", question: "A question?" }),
+      stub({ choice: "John 3:16", verse: 999, question: "A question?" }),
       "seed",
     );
     expect(note && candidateExists(note.candidate)).toBe(true);
+    expect(
+      note?.candidate.verses.some(
+        (v) => v.n === note.verse && v.text === note.verseText,
+      ),
+    ).toBe(true);
   });
 
-  it("keeps the reader's need and words off the lock screen", async () => {
-    const note = await writeNote(
-      {
-        ...base,
-        checkin: {
-          date: "2026-12-02",
-          mood: moodFor("anxious"),
-          note: "the hospital results come back friday",
-        },
-        hasHistory: true,
-      },
-      all,
-      stub({
-        choice: "c1",
-        line: "You are anxious about the hospital results come back friday.",
-        question: "What would trust look like today?",
-      }),
-      "seed",
+  it("prefers a verse that does not name the reader's need", () => {
+    const candidate = readingCandidates(
+      { readingId: "gen-15", scene: 0 },
+      { canRead: all },
+    )[0];
+    const first = candidate.verses[0];
+    const word = first.text.split(/[^A-Za-z]+/).find((w) => w.length > 3);
+    const picked = pickVerse(candidate, first.n, [word?.toLowerCase() ?? ""]);
+    expect(picked?.text.toLowerCase()).not.toMatch(
+      new RegExp(`\\b${word?.toLowerCase()}\\b`),
     );
-    expect(note?.line).not.toMatch(/anxious|hospital/i);
   });
 
   it("flags care when the check-in suggests danger", async () => {
@@ -192,9 +212,16 @@ describe("writing the note", () => {
     expect(note?.care).toBe(true);
   });
 
-  it("still writes a note with no model", async () => {
+  it("still sends a real verse with no model", async () => {
     const note = await writeNote(base, all, null, "seed");
-    expect(note?.line).toBeTruthy();
+    expect(note?.verseText).toBeTruthy();
+    expect(note?.verseText).toBe(
+      contentVerse(
+        note?.candidate.readingId ?? "",
+        note?.candidate.sceneIndex ?? 0,
+        note?.verse ?? -1,
+      ),
+    );
     expect(note?.question).toBeTruthy();
     expect(note && candidateExists(note.candidate)).toBe(true);
   });

@@ -1,4 +1,5 @@
 import { AuthMenu } from "@/components/auth/AuthMenu";
+import { TodaysVerse } from "@/components/daily/TodaysVerse";
 import { Footer } from "@/components/nav/Footer";
 import { ContinueReading } from "@/components/reader/ContinueReading";
 import { WhatIsStrata } from "@/components/reader/WhatIsStrata";
@@ -57,6 +58,9 @@ export default function Home() {
 
           {/* The reader's bookmark, when they have one: pick up where they left off, above
               the books. Renders nothing signed out or before any reading. */}
+          {/* The day's verse, once the daily note has gone out. Signed in only. */}
+          <TodaysVerse className="stagger mt-[40px]" />
+
           <ContinueReading className="stagger mt-[40px]" />
 
           {PUBLISHED_BOOKS.map((book, i) => (

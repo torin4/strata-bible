@@ -158,6 +158,21 @@ export function moodFor(key: unknown): Mood | undefined {
 // The optional sentence a reader can add. Short on purpose: a line, not a journal entry.
 export const CHECKIN_NOTE_MAX = 280;
 
+// The check-in is asked about once a week, not every day. One answer shapes the notes for
+// the week after it; the reader can always check in sooner from the menu.
+export const CHECKIN_EVERY_DAYS = 7;
+
+// Whether to ask again: no check-in in the last week, and not turned down in the last week.
+export function checkinDue(
+  today: string,
+  lastCheckin: string | null | undefined,
+  skippedOn: string | null | undefined,
+): boolean {
+  const recent = (day: string | null | undefined) =>
+    isDateKey(day) && daysBetween(day, today) < CHECKIN_EVERY_DAYS;
+  return !recent(lastCheckin) && !recent(skippedOn);
+}
+
 // ---------------------------------------------------------------------------
 // Schedule: send time and the reader's own calendar day.
 // ---------------------------------------------------------------------------
@@ -244,7 +259,7 @@ export function buildAtMinutes(sendAt: number): number {
 // ---------------------------------------------------------------------------
 
 // Where a note came from, which also sets its tone.
-//   checkin: built from yesterday's "How are you?" answer and their reading
+//   checkin: built from this week's "How are you?" answer and their reading
 //   reading: no check-in, so it follows what they have been reading
 //   start:   a new reader with no history, from where they are about to read
 //   return:  they have been away a few days; a lighter note, a way back in
@@ -263,8 +278,13 @@ export interface DailyNote {
   readingId: string;
   passageRef: string;
   sceneIndex: number;
-  ref: string; // the display reference under the line, e.g. "Psalm 13" or "Genesis 32:22–32"
-  line: string; // the one-line address on the lock screen
+  ref: string; // the passage's display reference, e.g. "Psalm 13" or "Genesis 32:22–32"
+  // The verse on the lock screen, word for word from the BSB, and its citation. Notes
+  // written before verses were sent have only `line`, an authored sentence.
+  verse?: number;
+  verseText?: string;
+  verseRef?: string;
+  line: string;
   question: string; // the short question waiting on the response layer
   source: NoteSource;
   care: boolean; // show crisis support on the note's page
@@ -276,6 +296,8 @@ export interface DailyNote {
 }
 
 export const NOTE_LINE_MAX = 120;
+// A verse longer than this is cut off on most lock screens, so shorter ones are preferred.
+export const NOTE_VERSE_MAX = 200;
 export const NOTE_QUESTION_MAX = 200;
 export const NOTIFICATION_TITLE = "STRATA";
 
@@ -294,9 +316,40 @@ export function noteHref(note: {
 }
 
 // The reference shown under the line. Passage refs inside a book are often bare ("32:22–32"),
-// so they take the book's name; refs that already name a book ("Psalm 13") stand alone.
+// so they take the book's name; refs that already name a book ("Psalm 13", "1 Kings 3:5")
+// stand alone.
 export function displayRef(bookTitle: string, passageRef: string): string {
-  return /^\d/.test(passageRef) ? `${bookTitle} ${passageRef}` : passageRef;
+  return /^\d+(?::|[–-]|\s*\(|$)/.test(passageRef)
+    ? `${bookTitle} ${passageRef}`
+    : passageRef;
+}
+
+// The citation for one verse of a passage: "Genesis 15:6", "Psalm 13:5". A passage that
+// crosses chapters cannot say which chapter a verse number belongs to, so it keeps the
+// passage's own reference.
+export function verseCitation(
+  bookTitle: string,
+  passageRef: string,
+  verse: number,
+): string {
+  const full = displayRef(bookTitle, passageRef)
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .trim();
+  const match = /^(.*?\s|)(\d+)(?::[\d–-]+)?$/.exec(full);
+  return match ? `${match[1]}${match[2]}:${verse}` : full;
+}
+
+// The text a note puts on the lock screen and its citation: the verse when the note has one,
+// the authored line on older notes.
+export function noteText(note: {
+  verseText?: string;
+  verseRef?: string;
+  line: string;
+  ref: string;
+}): { text: string; cite: string } {
+  return note.verseText
+    ? { text: note.verseText, cite: note.verseRef || note.ref }
+    : { text: note.line, cite: note.ref };
 }
 
 // The push payload. The lock screen shows the title and body; the url is for the tap.
