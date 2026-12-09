@@ -1,6 +1,7 @@
 "use client";
 
-import { auth, isFirebaseConfigured } from "@/lib/firebase";
+import { auth, clearLocalData, isFirebaseConfigured } from "@/lib/firebase";
+import { clearReadingCache } from "@/lib/offline";
 import {
   GoogleAuthProvider,
   type User,
@@ -11,7 +12,6 @@ import {
   signInWithPopup,
   signOut,
 } from "firebase/auth";
-import { useRouter } from "next/navigation";
 import {
   type ReactNode,
   createContext,
@@ -44,7 +44,6 @@ const notConfigured = () => {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const router = useRouter();
 
   useEffect(() => {
     if (!auth) {
@@ -82,16 +81,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!auth) return;
         try {
           await signOut(auth);
-          // Leave the signed-in experience: send them to the landing, where signing
-          // back in is one tap. (Some signed-in-only pages would otherwise just sit
-          // there in their signed-out state.)
-          router.push("/");
+          // Their offline copies (Firestore's and the paid readings they opened) leave the
+          // device with them. Firestore cannot restart after that, so this is a full load
+          // of the landing, where signing back in is one tap.
+          await Promise.all([
+            clearLocalData().catch(() => {}),
+            clearReadingCache().catch(() => {}),
+          ]);
+          window.location.assign("/");
         } catch {
           // A failed sign-out leaves the session as-is; nothing actionable here.
         }
       },
     }),
-    [user, loading, router],
+    [user, loading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -5,6 +5,7 @@ import { useSubscription } from "@/components/auth/SubscriptionProvider";
 import { Paywall } from "@/components/billing/Paywall";
 import { LastReadTracker } from "@/components/reader/LastReadTracker";
 import { Reader } from "@/components/reader/Reader";
+import { loadReading, saveReading } from "@/lib/offline";
 import type { Capstone, Movement, Reading } from "@/lib/types";
 import { useEffect, useState } from "react";
 
@@ -74,8 +75,20 @@ export function LockedReader({
         if (!res.ok) throw new Error("content-unavailable");
         const data = (await res.json()) as Content;
         if (!cancelled) setContent(data);
+        saveReading(user.uid, meta.bookId, meta.readingId, data).catch(
+          () => {},
+        );
       } catch {
-        if (!cancelled) setFailed(true);
+        // Offline (or the token could not refresh): the copy saved the last time they
+        // opened this reading, if there is one.
+        const saved = await loadReading<Content>(
+          user.uid,
+          meta.bookId,
+          meta.readingId,
+        ).catch(() => null);
+        if (cancelled) return;
+        if (saved) setContent(saved);
+        else setFailed(true);
       }
     })();
     return () => {
@@ -100,7 +113,8 @@ export function LockedReader({
     return (
       <div className="py-8 text-center">
         <p className="font-body text-[15px] italic leading-[1.7] text-mist">
-          This reading could not be loaded just now.
+          This reading could not be loaded just now. Readings you have opened
+          before are kept for reading offline.
         </p>
         <button
           type="button"
