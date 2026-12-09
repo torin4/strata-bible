@@ -1,6 +1,15 @@
 import { type FirebaseApp, getApp, getApps, initializeApp } from "firebase/app";
 import { type Auth, getAuth } from "firebase/auth";
-import { type Firestore, getFirestore } from "firebase/firestore";
+import {
+  type Firestore,
+  clearIndexedDbPersistence,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  terminate,
+  waitForPendingWrites,
+} from "firebase/firestore";
 
 // Firebase web config is public by design; it lives in NEXT_PUBLIC_* env vars. Per-user
 // access is enforced by Firestore security rules, not by hiding these values.
@@ -29,8 +38,32 @@ if (isFirebaseConfigured) {
     ? getApp()
     : initializeApp(config as Record<string, string>);
   authInstance = getAuth(app);
-  dbInstance = getFirestore(app);
+  // In the browser, Firestore keeps an offline copy in IndexedDB, so the journal, highlights
+  // and progress open without a connection and writes made offline sync later. Shared
+  // across tabs. On the server there is no IndexedDB, so it stays in memory.
+  dbInstance =
+    typeof window === "undefined"
+      ? getFirestore(app)
+      : initializeFirestore(app, {
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
+        });
 }
 
 export const auth = authInstance;
 export const db = dbInstance;
+
+// On sign-out, the offline copy of the reader's data leaves the device with them. Unsynced
+// writes get a few seconds to go out first. Firestore cannot be used again after this, so
+// the caller reloads the page.
+export async function clearLocalData(): Promise<void> {
+  if (!dbInstance) return;
+  const database = dbInstance;
+  await Promise.race([
+    waitForPendingWrites(database).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
+  await terminate(database);
+  await clearIndexedDbPersistence(database).catch(() => {});
+}

@@ -1,25 +1,58 @@
-// STRATA service worker: makes the app installable (Chrome needs a fetch handler) and
-// gives a basic offline experience. Content-hashed build assets are cached first (their
-// names change on every rebuild, so this is safe); page navigations are network-first with
-// a cached fallback and, failing that, an offline page. Cross-origin requests (Firebase,
-// Stripe, etc.) are left untouched. Bump CACHE to invalidate everything on a breaking change.
-const CACHE = "strata-v2";
+// STRATA service worker: makes the app installable (Chrome needs a fetch handler) and lets it
+// work offline.
+//
+//   - Install keeps the offline page, the manifest, and every logo and icon, so the app never
+//     opens offline with broken images.
+//   - Build assets and images are cache-first. Build asset names change on every rebuild, so
+//     this is safe; images are matched without their query string (Next adds a hash to icons).
+//   - Page navigations are network-first: online they are always fresh, and each answer is
+//     kept for offline. Offline, the kept copy, then the offline page.
+//   - "warm" (sent by the page once it is idle and online) saves the pages a reader may want
+//     offline before they visit them: the public pages in the sitemap, every book and free
+//     reading, and the journal, highlights and settings shells, with their build assets. At
+//     most once a day.
+//
+// No page's HTML holds anything private: sign-in and every reader's data load in the browser,
+// from Firestore, which keeps its own offline copy. Paid reading text is never in a page and
+// is cached by the page itself, per account (lib/offline.ts, cache "strata-content-...").
+// Cross-origin requests (Firebase, Stripe, fonts elsewhere) are left untouched. Bump CACHE to
+// invalidate everything on a breaking change.
+const CACHE = "strata-v3";
+const KEEP_PREFIX = "strata-content"; // the page's own cache of paid readings
 const OFFLINE_URL = "/offline";
+const WARM_STAMP = "/__offline/warmed";
+const WARM_EVERY_MS = 24 * 60 * 60 * 1000;
 const PRECACHE = [
-  "/offline",
+  OFFLINE_URL,
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/strata-logo.svg",
+  "/strata-icon.png",
+  "/strata-logo-app.png",
+  "/icon.svg",
+  "/apple-icon.png",
 ];
+// Signed-in pages whose shells load the reader's data in the browser.
+const SHELLS = ["/journal", "/highlights", "/settings"];
 
-// Per-account pages: never store their navigation responses, only fall back to the offline
-// page when offline. Their data loads client-side from Firestore, so the shell holds nothing
-// private today, but keeping them out of the cache avoids a stale signed-in shell on a
-// shared device.
-const PRIVATE_PATHS = ["/journal", "/settings", "/highlights"];
-function isPrivatePath(pathname) {
-  return PRIVATE_PATHS.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`),
+const STATIC_EXT = /\.(?:svg|png|jpe?g|webp|gif|ico|avif|woff2?|webmanifest)$/i;
+
+function isStatic(url) {
+  return (
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/images/") ||
+    STATIC_EXT.test(url.pathname)
+  );
+}
+
+// One at a time with a fresh copy, so one missing file never fails the whole install.
+async function keepAll(cache, urls) {
+  await Promise.all(
+    urls.map((url) =>
+      cache.add(new Request(url, { cache: "reload" })).catch(() => {}),
+    ),
   );
 }
 
@@ -27,7 +60,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) => keepAll(cache, PRECACHE))
       .then(() => self.skipWaiting()),
   );
 });
@@ -38,12 +71,43 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
+          keys
+            .filter((key) => key !== CACHE && !key.startsWith(KEEP_PREFIX))
+            .map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
   );
 });
+
+async function cacheFirst(request, url) {
+  const cache = await caches.open(CACHE);
+  const ignoreSearch = !url.pathname.startsWith("/_next/");
+  const cached = await cache.match(request, { ignoreSearch });
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok) cache.put(request, response.clone());
+  return response;
+}
+
+async function networkFirst(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const response = await fetch(request);
+    if (response.ok && response.type === "basic") {
+      cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    // A note's link carries ?daily=..., a scene ?s=2: the page is the same without them.
+    return (
+      (await cache.match(request, { ignoreVary: true })) ||
+      (await cache.match(request, { ignoreSearch: true, ignoreVary: true })) ||
+      (await cache.match(OFFLINE_URL)) ||
+      Response.error()
+    );
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -51,51 +115,89 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return; // leave Firebase, Stripe, fonts alone
+  if (url.pathname.startsWith("/api/")) return; // always live
 
-  // Content-hashed build assets and our static media: cache-first.
-  if (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/icons/") ||
-    url.pathname.startsWith("/images/")
-  ) {
-    event.respondWith(
-      caches.match(request).then(
-        (cached) =>
-          cached ||
-          fetch(request).then((response) => {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-            return response;
-          }),
-      ),
-    );
+  if (request.mode === "navigate") {
+    event.respondWith(networkFirst(request));
     return;
   }
+  if (isStatic(url)) {
+    event.respondWith(cacheFirst(request, url));
+  }
+});
 
-  // Page navigations: network-first, then cache, then the offline page. Per-account pages
-  // are never written to the cache.
-  if (request.mode === "navigate") {
-    const cacheable = !isPrivatePath(url.pathname);
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (cacheable) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() =>
-          caches
-            .match(request)
-            .then((cached) => cached || caches.match(OFFLINE_URL)),
-        ),
-    );
+// ---------------------------------------------------------------------------
+// Warming: save the pages a reader may open offline before they visit them.
+// ---------------------------------------------------------------------------
+
+async function pagesToWarm() {
+  const paths = new Set(["/", ...SHELLS]);
+  try {
+    const xml = await (await fetch("/sitemap.xml", { cache: "no-store" })).text();
+    for (const match of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+      const path = new URL(match[1].trim()).pathname;
+      // Blog posts are long and rarely read offline; the blog index is enough.
+      if (path.startsWith("/blog/")) continue;
+      paths.add(path);
+    }
+  } catch {
+    // No sitemap: the home page and the shells are still worth keeping.
+  }
+  return [...paths];
+}
+
+async function warmPage(cache, path) {
+  const response = await fetch(path, { credentials: "same-origin" });
+  if (!response.ok || response.type !== "basic") return;
+  const html = await response.clone().text();
+  await cache.put(path, response);
+  // The build assets and pictures the page needs, so it renders and runs offline. Pictures
+  // include a reading's illustrations, named in its data before anyone opens them.
+  const assets = new Set();
+  for (const match of html.matchAll(
+    /\/(?:_next\/static|images|icons)\/[^"'\s)\\,]+/g,
+  )) {
+    assets.add(match[0]);
+  }
+  for (const asset of assets) {
+    if (await cache.match(asset)) continue;
+    await cache.add(asset).catch(() => {});
+  }
+}
+
+async function warm() {
+  const cache = await caches.open(CACHE);
+  const stamp = await cache.match(WARM_STAMP);
+  if (stamp) {
+    const at = Number(await stamp.text());
+    if (Date.now() - at < WARM_EVERY_MS) return;
+  }
+  const paths = await pagesToWarm();
+  // A few at a time, so warming never crowds out what the reader is doing.
+  let next = 0;
+  const worker = async () => {
+    while (next < paths.length) {
+      const path = paths[next++];
+      await warmPage(cache, path).catch(() => {});
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  await cache.put(WARM_STAMP, new Response(String(Date.now())));
+}
+
+let warming = null;
+
+self.addEventListener("message", (event) => {
+  if (event.data === "warm") {
+    warming = warming || warm().finally(() => {
+      warming = null;
+    });
+    event.waitUntil(warming);
   }
 });
 
 // The daily note. The server sends one encrypted push a day; the payload carries only the
-// lock-screen line, the reference, and where a tap should land. Nothing private rides in it.
+// lock-screen verse, its reference, and where a tap should land. Nothing private rides in it.
 self.addEventListener("push", (event) => {
   let data = {};
   try {
